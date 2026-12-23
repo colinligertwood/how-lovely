@@ -1,46 +1,72 @@
 import {
   Box,
   Circle,
-  DistanceJoint,
   MouseJoint,
   Polygon,
   RevoluteJoint,
+  RopeJoint,
   Vec2,
   World,
   type Body,
   type Contact,
 } from "planck";
 import {
-  BULBS,
-  BULB_GAP,
+  BEADS,
+  BEAD_GAP,
+  CORNERS,
   CRATE,
+  HEARTH,
   LEAST_HEIGHT,
   LIMBS,
+  MANTEL,
   PIECES,
+  RACK,
   SOFT_FROM,
+  TRUNK_ACROSS,
   VIEW_WIDTH,
   limbShape,
   trunkTop,
+  trunkX,
+  type Inside,
   type Kind,
   type LimbPlan,
   type PiecePlan,
 } from "./layout";
+import { Presents } from "./presents";
+import { BEAD, FLOOR, GRAVITY, LIMB, PIECE, PRESENT, STEP } from "./world";
 
-export const STEP = 1 / 120;
+export { STEP };
 
-const GRAVITY = 10;
-
-const FLOOR = 1;
-const LIMB = 2;
-const PIECE = 4;
-const BULB = 8;
-
-const REST_DROOP = 0.2;
 const MOST_BEND = 0.09;
 const STAR_REACH = 0.6;
+const RACK_REACH = 0.3;
+
+/** A touch that's shorter than this, in seconds, and hardly moves is a tap. */
+const TAP_SECONDS = 0.3;
+const TAP_REACH = 0.15;
+/** How fast a tapped spinner starts to turn, in radians a second. */
+const TWIRL = 16;
+const SLOWEST_TWIRL = 1.5;
 
 /** How long a finished tree is left alone, in seconds. */
 const ADMIRE_SECONDS = 9;
+
+/** The outlines of the ornaments that aren't round, for one with a radius of 1. */
+const OUTLINES: Partial<Record<Kind, [number, number][]>> = {
+  drop: [[0.3, 1], [-0.3, 1], [-0.62, 0.1], [-0.2, -0.75], [0, -1], [0.2, -0.75], [0.62, 0.1]],
+  spinner: [[0, 1], [-1, 0], [0, -1], [1, 0]],
+  cone: [[0.35, 1], [-0.35, 1], [-0.6, 0.3], [0, -1], [0.6, 0.3]],
+  grapes: [[0.7, 1], [-0.7, 1], [-0.75, 0.2], [0, -1], [0.75, 0.2]],
+  lantern: [[0.45, 1], [-0.45, 1], [-0.65, 0.6], [-0.65, -0.65], [-0.4, -1], [0.4, -1], [0.65, -0.65], [0.65, 0.6]],
+  icicle: [[0.15, 1], [-0.15, 1], [-0.15, -1], [0.15, -1]],
+  cane: [[0.45, 1], [-0.45, 1], [-0.5, 0.4], [0.2, -1], [0.5, -1]],
+  pickle: [[0.25, 1], [-0.25, 1], [-0.45, 0], [-0.3, -1], [0.2, -1], [0.45, 0]],
+  bell: [[-1, -1], [1, -1], [0.55, 0.6], [0, 1], [-0.55, 0.6]],
+  star: Array.from({ length: 5 }, (_, i) => {
+    const angle = Math.PI / 2 + (i * Math.PI * 2) / 5;
+    return [Math.cos(angle), Math.sin(angle)];
+  }),
+};
 
 export interface Limb {
   plan: LimbPlan;
@@ -52,16 +78,26 @@ export interface Limb {
 
 export interface Piece {
   plan: PiecePlan;
-  /** One body, or one for each bulb of a string of lights. */
+  /** One body, or one for each bead of a garland. */
   bodies: Body[];
   /** Where it hooks on, in each body's own coordinates. */
   hook: Vec2;
+  /** How far round it is, and how fast it's turning, for one that twirls on its string. */
+  turn: number;
+  twirl: number;
 }
+
+/** What an ornament is on: a limb, the top of the tree, a hook under the mantel or a garland's corner, or another ornament. */
+type Seat = { on: "limb"; limb: Limb } | { on: "top" } | { on: "rack"; hook: number | null } | { on: "ornament"; host: Body; limb: Limb };
+
+/** A place an ornament can hang. */
+export type Spot = Seat & { point: Vec2 };
 
 interface Hang {
   piece: Piece;
   body: Body;
-  /** The limb it's on, or null at the top of the tree. */
+  seat: Seat;
+  /** The limb that holds it up, or null when it isn't on one. */
   limb: Limb | null;
   /** Distance along the limb from the trunk. */
   along: number;
@@ -75,6 +111,12 @@ interface Hold {
   body: Body;
   joint: MouseJoint;
   lift: number;
+  since: number;
+  from: Vec2;
+  /** The furthest it's been moved. */
+  moved: number;
+  /** Where it was hanging, and the point on what it hung from. */
+  was: { seat: Seat; local: Vec2 } | null;
 }
 
 interface Flight {
@@ -83,12 +125,6 @@ interface Flight {
   limb: Limb;
   local: Vec2;
   lands: number;
-}
-
-/** A place an ornament can hang: a point on a limb, or the top of the tree. */
-export interface Spot {
-  limb: Limb | null;
-  point: Vec2;
 }
 
 export type SimEvent =
@@ -100,18 +136,23 @@ export type SimEvent =
   | { type: "slide" }
   | { type: "hop" }
   | { type: "shiver" }
+  | { type: "twirl" }
+  | { type: "shake"; inside: Inside; strength: number }
+  | { type: "thud"; strength: number }
+  | { type: "bulb" }
   | { type: "full" };
 
-/** Whether a point is in a crate, or less than a distance above one. */
+/** Whether a point is in the crate, or less than a distance above one. */
 function overCrate({ x, y }: Vec2, above: number): boolean {
-  return y < CRATE.height + above && CRATE.xs.some((crate) => Math.abs(x - crate) < CRATE.width / 2);
+  return y < CRATE.height + above && Math.abs(x - CRATE.x) < CRATE.width / 2;
 }
 
-/** The tree, its ornaments, and the crates they come in. */
+/** The tree, the presents under it, and its ornaments, which start in a crate and at the mantel. */
 export class Sim {
-  readonly world = new World({ gravity: { x: 0, y: -GRAVITY } });
+  readonly world = new World({ gravity: { x: 0, y: -GRAVITY }, continuousPhysics: false });
   readonly limbs: Limb[] = [];
   readonly pieces: Piece[] = [];
+  readonly presents: Presents;
 
   private readonly ground: Body;
   private readonly walls: Body[];
@@ -123,9 +164,12 @@ export class Sim {
   private readonly pieceOf = new Map<Body, Piece>();
   private readonly quietUntil = new Map<Piece, number>();
   private readonly later: { at: number; run: () => void }[] = [];
+  private thudAfter = 0;
   private events: SimEvent[] = [];
   private time = 0;
-  private halfWidth = VIEW_WIDTH / 2;
+  /** The sides of the screen. */
+  private left = -VIEW_WIDTH * TRUNK_ACROSS;
+  private right = VIEW_WIDTH * (1 - TRUNK_ACROSS);
   private height = LEAST_HEIGHT;
   /** When the tree was finished, or null while it isn't. */
   private finishedAt: number | null = null;
@@ -137,9 +181,14 @@ export class Sim {
     this.ground = this.world.createBody();
     this.ground.createFixture(new Box(40, 1, { x: 0, y: -1 }), { friction: 0.5, filterCategoryBits: FLOOR });
     this.walls = [-1, 1].map((side) => this.makeWall(side));
-    this.makeCrates();
+    this.makeCrate();
+    this.makeMantel();
     for (const plan of LIMBS) this.limbs.push(this.makeLimb(plan));
+    this.presents = new Presents(this.world, this.ground, (event) => this.emit(event));
+    this.presents.fit(this.right);
     this.makePieces();
+    this.stirPresents();
+    this.events = [];
     this.world.on("pre-solve", (contact) => this.beforeContact(contact));
     this.world.on("end-contact", (contact) => this.leftContact(contact));
     this.world.on("post-solve", (contact, impulse) => {
@@ -148,7 +197,7 @@ export class Sim {
   }
 
   get hungCount(): number {
-    return new Set(this.hangs.map((hang) => hang.piece)).size;
+    return new Set(this.onTree.map((hang) => hang.piece)).size;
   }
 
   get isFull(): boolean {
@@ -160,8 +209,17 @@ export class Sim {
     return this.hungCount / this.pieces.length;
   }
 
+  /** Whether it's on the tree. */
   isHung(piece: Piece): boolean {
-    return this.hangs.some((hang) => hang.piece === piece);
+    return this.onTree.some((hang) => hang.piece === piece);
+  }
+
+  isHeld(piece: Piece): boolean {
+    return [...this.holds.values()].some((hold) => hold.piece === piece);
+  }
+
+  private get onTree(): Hang[] {
+    return this.hangs.filter((hang) => hang.seat.on !== "rack");
   }
 
   takeEvents(): SimEvent[] {
@@ -175,47 +233,63 @@ export class Sim {
     return trunkTop(this.height);
   }
 
+  private get topPoint(): Vec2 {
+    return new Vec2(trunkX(1), this.treeTop);
+  }
+
   /**
-   * Fits the room and the tree to what's on screen, from the middle to either side and from the
+   * Fits the room and the tree to what's on screen, from its left side to its right and from the
    * floor to the top. What's on the tree moves with the limb it's on.
    */
-  fit(halfWidth: number, height: number) {
-    const before = this.treeTop;
-    this.halfWidth = halfWidth;
+  fit(left: number, right: number, height: number) {
+    const before = this.topPoint;
+    this.left = left;
+    this.right = right;
     this.height = height;
-    this.walls.forEach((wall, i) => wall.setPosition({ x: i === 0 ? -halfWidth : halfWidth, y: 0 }));
+    this.walls.forEach((wall, i) => wall.setPosition({ x: i === 0 ? left : right, y: 0 }));
 
-    const rises = new Map<Limb | null, number>([[null, this.treeTop - before]]);
+    const rises = new Map<Limb, Vec2>();
     for (const limb of this.limbs) {
-      const { y, depth } = limbShape(limb.plan, height);
-      rises.set(limb, y - limb.body.getPosition().y);
+      const { x, y, depth } = limbShape(limb.plan, height);
+      rises.set(limb, Vec2.sub({ x, y }, limb.body.getPosition()));
       limb.depth = depth;
-      limb.body.setPosition({ x: 0, y });
-      limb.joint.getLocalAnchorA().y = y;
+      limb.body.setPosition({ x, y });
+      limb.joint.getLocalAnchorA().set(x, y);
     }
-    for (const hang of this.hangs) if (!hang.limb) hang.joint.getLocalAnchorA().y = this.treeTop;
+    const rise = ({ seat, limb }: Hang) => {
+      if (limb) return rises.get(limb)!;
+      return seat.on === "top" ? Vec2.sub(this.topPoint, before) : new Vec2(0, 0);
+    };
+    for (const hang of this.hangs) if (hang.seat.on === "top") hang.joint.getLocalAnchorA().set(this.topPoint);
     for (const piece of this.pieces) {
       const hangs = this.hangs.filter((hang) => hang.piece === piece);
       piece.bodies.forEach((body, i) => {
         const away = (hang: Hang) => Math.abs(piece.bodies.indexOf(hang.body) - i);
         const nearest = hangs.length > 0 ? hangs.reduce((a, b) => (away(b) < away(a) ? b : a)) : null;
-        const { x, y } = body.getPosition();
-        if (nearest) body.setPosition({ x, y: y + rises.get(nearest.limb)! });
+        if (nearest) body.setPosition(Vec2.add(body.getPosition(), rise(nearest)));
         else this.bringInside(body, piece);
       });
     }
+    this.presents.fit(right);
   }
 
   private bringInside(body: Body, piece: Piece) {
-    const most = this.halfWidth - piece.plan.radius;
     const { x, y } = body.getPosition();
-    if (Math.abs(x) > most) body.setPosition({ x: Math.sign(x) * most, y });
+    const inside = this.withinSides(x, piece.plan.radius);
+    if (inside !== x) body.setPosition({ x: inside, y });
+  }
+
+  /** The nearest place to `x` where something of a size isn't past the side of the screen. */
+  private withinSides(x: number, size: number): number {
+    return Math.min(Math.max(x, this.left + size), this.right - size);
   }
 
   step() {
     this.time += STEP;
     this.springLimbs();
     this.slideHooks();
+    this.twirl();
+    this.presents.step();
     this.world.step(STEP, 8, 4);
     this.land();
     this.passThroughTree();
@@ -228,25 +302,33 @@ export class Sim {
 
   // Holding
 
-  /** Picks up the nearest ornament to a point. `lift` is how far above the pointer it's carried. */
+  /**
+   * Picks up the ornament nearest to a point, or the present there. `lift` is how far above the
+   * pointer an ornament is carried.
+   */
   grab(id: number, point: { x: number; y: number }, lift: number): boolean {
     this.release(id);
+    const present = this.presents.at(point);
     let best: { piece: Piece; body: Body; distance: number } | null = null;
     for (const piece of this.pieces) {
-      if ([...this.holds.values()].some((hold) => hold.piece === piece)) continue;
+      if (this.isHeld(piece)) continue;
       for (const body of piece.bodies) {
         const distance = Vec2.distance(body.getPosition(), point) - piece.plan.radius;
-        if (distance < 0.3 && (!best || distance < best.distance)) best = { piece, body, distance };
+        if (distance < (present ? 0 : 0.3) && (!best || distance < best.distance)) best = { piece, body, distance };
       }
     }
-    if (!best) return false;
+    if (!best) {
+      if (present) this.presents.grab(id, present, point);
+      return present !== null;
+    }
 
     const { piece, body } = best;
     const flight = this.flights.findIndex((f) => f.body === body);
     if (flight >= 0) this.flights.splice(flight, 1);
     this.falling.delete(body);
     const hang = this.hangs.find((h) => h.body === body);
-    if (hang) this.unhook(hang);
+    const was = hang ? { seat: hang.seat, local: Vec2.clone(hang.joint.getLocalAnchorA()) } : null;
+    for (const h of this.hangs.filter((h) => h === hang || (h.piece === piece && h.seat.on === "rack"))) this.unhook(h);
     this.setMode(body, piece, "held");
     const mass = piece.bodies.reduce((sum, b) => sum + b.getMass(), 0);
     const joint = this.world.createJoint(
@@ -257,32 +339,43 @@ export class Sim {
         body.getWorldPoint(piece.hook),
       ),
     )!;
-    this.holds.set(id, { piece, body, joint, lift });
+    this.holds.set(id, { piece, body, joint, lift, since: this.time, from: Vec2.clone(point), moved: 0, was });
     this.move(id, point);
     return true;
   }
 
   move(id: number, point: { x: number; y: number }) {
+    this.presents.move(id, point);
     const hold = this.holds.get(id);
     if (!hold) return;
+    hold.moved = Math.max(hold.moved, Vec2.distance(hold.from, point));
     const size = hold.piece.plan.radius;
-    const most = this.halfWidth - size;
     hold.joint.setTarget({
-      x: Math.min(Math.max(point.x, -most), most),
+      x: this.withinSides(point.x, size),
       y: Math.max(point.y + hold.lift, size * 2.3),
     });
     hold.body.setAwake(true);
   }
 
-  /** Lets go of what's held: onto the tree if it's over it, otherwise it drops. */
+  /** Lets go of what's held: onto the tree if it's over it, otherwise it drops. A tap leaves it where it was. */
   release(id: number) {
+    this.presents.release(id);
     const hold = this.holds.get(id);
     if (!hold) return;
     const spot = this.spotFor(hold);
     this.holds.delete(id);
     this.world.destroyJoint(hold.joint);
-    if (spot) this.placed(this.attach(hold.piece, hold.body, spot));
+    const tapped = this.time - hold.since < TAP_SECONDS && hold.moved < TAP_REACH;
+    if (tapped && hold.was) this.putBack(hold.piece, hold.body, hold.was);
+    else if (spot) this.placed(this.attach(hold.piece, hold.body, spot));
     else this.fall(hold.body, hold.piece);
+  }
+
+  private putBack(piece: Piece, body: Body, { seat, local }: { seat: Seat; local: Vec2 }) {
+    const base = seat.on === "limb" ? seat.limb.body : seat.on === "ornament" ? seat.host : this.ground;
+    if (seat.on === "ornament" && !this.hangs.some((hang) => hang.body === seat.host)) return this.fall(body, piece);
+    this.attach(piece, body, { ...seat, point: base.getWorldPoint(local) });
+    this.spin(piece);
   }
 
   /** Where each held ornament would hang if it were let go now. */
@@ -294,15 +387,17 @@ export class Sim {
   hang(piece: Piece, limb: Limb, fraction: number) {
     const local = { x: limb.plan.dir * limb.plan.length * fraction, y: 0 };
     this.gather(piece, limb.body.getWorldPoint(local));
-    this.placed(this.attach(piece, piece.bodies[0]!, { limb, point: limb.body.getWorldPoint(local) }));
+    this.placed(this.attach(piece, piece.bodies[0]!, { on: "limb", limb, point: limb.body.getWorldPoint(local) }));
   }
 
   /** Puts an ornament on the very top. */
   top(piece: Piece) {
-    this.placed(this.attach(piece, piece.bodies[0]!, { limb: null, point: new Vec2(0, this.treeTop) }));
+    this.gather(piece, this.topPoint);
+    this.placed(this.attach(piece, piece.bodies[0]!, { on: "top", point: this.topPoint }));
   }
 
   private gather(piece: Piece, point: Vec2) {
+    for (const hang of this.hangs.filter((h) => h.piece === piece)) this.unhook(hang);
     piece.bodies.forEach((body, i) => {
       body.setPosition({ x: point.x, y: point.y - (i % 2) * 0.2 });
       body.setLinearVelocity({ x: 0, y: 0 });
@@ -311,52 +406,86 @@ export class Sim {
 
   private spotFor(hold: Hold): Spot | null {
     const hook = hold.joint.getTarget();
-    if (hold.piece.plan.kind === "star") {
-      const top = new Vec2(0, this.treeTop);
-      const seated = new Vec2(0, this.treeTop + hold.piece.plan.radius * 1.9);
-      if (Vec2.distance(seated, hook) < STAR_REACH) return { limb: null, point: top };
+    const { kind, radius } = hold.piece.plan;
+    if (kind === "star") {
+      const point = this.topPoint;
+      const seated = Vec2.add(point, { x: 0, y: radius * 1.9 });
+      if (Vec2.distance(seated, hook) < STAR_REACH) return { on: "top", point };
     }
     if (overCrate(hook, 0.1)) return null;
+    if (kind === "cane") {
+      const spot = this.ornamentUnder(hook);
+      if (spot) return spot;
+    }
+    if (kind !== "star" && kind !== "garland" && kind !== "bird") {
+      const free = RACK.xs.findIndex(
+        (x, i) =>
+          Vec2.distance({ x, y: RACK.y }, hook) < RACK_REACH &&
+          !this.hangs.some(({ seat }) => seat.on === "rack" && seat.hook === i),
+      );
+      if (free >= 0) return { on: "rack", hook: free, point: new Vec2(RACK.xs[free]!, RACK.y) };
+    }
     let best: Limb | null = null;
     let nearest = Infinity;
     for (const limb of this.limbs) {
       const { depth } = limb;
       const { dir, length } = limb.plan;
-      const local = limb.body.getLocalPoint(hook);
-      const fraction = (local.x * dir) / length;
+      const { x, y } = limb.body.getPosition();
+      const angle = limb.body.getAngle();
+      const fraction = ((hook.x - x) * dir) / (length * Math.cos(angle));
       if (fraction < 0 || fraction > 1) continue;
-      const below = -local.y;
-      if (below < -0.2 || below > depth * (1.2 - fraction * 0.8)) continue;
+      const below = y + (hook.x - x) * Math.tan(angle) - hook.y;
+      // A bird comes down on to a limb from above.
+      if (below < (kind === "bird" ? -0.6 : -0.2) || below > depth * (1.2 - fraction * 0.8)) continue;
       if (Math.abs(below) < nearest) {
         nearest = Math.abs(below);
         best = limb;
       }
     }
-    return best && { limb: best, point: Vec2.clone(hook) };
+    return best && { on: "limb", limb: best, point: Vec2.clone(hook) };
+  }
+
+  /** The bottom of an ornament on the tree, for a candy cane at a point to hook on to. */
+  private ornamentUnder(point: Vec2): Spot | null {
+    for (const { seat, limb, body, piece } of this.hangs) {
+      const { kind, radius } = piece.plan;
+      if (seat.on !== "limb" || !limb || kind === "garland" || kind === "cane") continue;
+      if (Vec2.distance(body.getPosition(), point) > radius) continue;
+      return { on: "ornament", host: body, limb, point: body.getWorldPoint({ x: 0, y: -radius * 0.9 }) };
+    }
+    return null;
   }
 
   private attach(piece: Piece, body: Body, spot: Spot): Hang {
     this.falling.delete(body);
     this.setMode(body, piece, "hung");
-    const { limb, point } = spot;
-    let along = 0;
+    const { point, ...seat } = spot;
+    const limb = "limb" in seat ? seat.limb : null;
+    const { kind, radius, mass } = piece.plan;
     let joint: RevoluteJoint;
-    if (limb) {
-      body.setPosition(Vec2.sub(point, body.getWorldVector(piece.hook)));
-      along = limb.body.getLocalPoint(point).x * limb.plan.dir;
-      joint = this.world.createJoint(new RevoluteJoint({}, limb.body, body, point))!;
-      const nudge = -limb.plan.dir * (along / limb.plan.length) * Math.min(piece.plan.mass, 0.5) * 0.9;
-      limb.body.setAngularVelocity(limb.body.getAngularVelocity() + nudge);
-    } else {
+    const still = { enableLimit: true, lowerAngle: -0.03, upperAngle: 0.03 };
+    if (seat.on === "top") {
       body.setAngle(0);
-      body.setPosition({ x: 0, y: this.treeTop + piece.plan.radius * 0.75 });
-      joint = this.world.createJoint(
-        new RevoluteJoint({ enableLimit: true, lowerAngle: -0.03, upperAngle: 0.03 }, this.ground, body, point),
-      )!;
+      body.setPosition(Vec2.add(point, { x: 0, y: radius * 0.75 }));
+      joint = this.world.createJoint(new RevoluteJoint(still, this.ground, body, point))!;
+    } else if (kind === "bird" && seat.on === "limb") {
+      const perch = seat.limb.body.getWorldPoint({ x: seat.limb.body.getLocalPoint(point).x, y: 0.05 });
+      body.setAngle(0);
+      body.setPosition(Vec2.add(perch, { x: 0, y: radius }));
+      joint = this.world.createJoint(new RevoluteJoint(still, seat.limb.body, body, perch))!;
+    } else {
+      const base = seat.on === "limb" ? seat.limb.body : seat.on === "ornament" ? seat.host : this.ground;
+      body.setPosition(Vec2.sub(point, body.getWorldVector(piece.hook)));
+      joint = this.world.createJoint(new RevoluteJoint({}, base, body, point))!;
+    }
+    const along = limb ? Math.max(limb.body.getLocalPoint(joint.getAnchorB()).x * limb.plan.dir, 0) : 0;
+    if (limb) {
+      const nudge = -limb.plan.dir * (along / limb.plan.length) * Math.min(mass, 0.5) * 0.9;
+      limb.body.setAngularVelocity(limb.body.getAngularVelocity() + nudge);
     }
     body.setLinearVelocity({ x: 0, y: 0 });
     body.setAngularVelocity(limb ? (this.random() - 0.5) * 1.5 : 0);
-    const hang = { piece, body, limb, along, sliding: 0, joint };
+    const hang: Hang = { piece, body, seat, limb, along, sliding: 0, joint };
     this.hangs.push(hang);
     this.emit({ type: "hang", kind: piece.plan.kind, size: piece.plan.radius });
     return hang;
@@ -366,6 +495,10 @@ export class Sim {
     this.world.destroyJoint(hang.joint);
     this.hangs.splice(this.hangs.indexOf(hang), 1);
     this.setMode(hang.body, hang.piece, "loose");
+    for (const hooked of this.hangs.filter(({ seat }) => seat.on === "ornament" && seat.host === hang.body)) {
+      this.unhook(hooked);
+      this.fall(hooked.body, hooked.piece);
+    }
   }
 
   /** Lets an ornament fall, bouncing off some of the limbs on the way down. */
@@ -376,12 +509,13 @@ export class Sim {
   }
 
   private setMode(body: Body, piece: Piece, mode: "loose" | "falling" | "held" | "hung" | "flying") {
-    const bulb = piece.plan.kind === "lights";
-    const touches = { loose: bulb ? FLOOR : FLOOR | PIECE, falling: bulb ? FLOOR : FLOOR | PIECE | LIMB };
+    const bead = piece.plan.kind === "garland";
+    const solid = FLOOR | PRESENT;
+    const touches = { loose: bead ? solid : solid | PIECE, falling: bead ? solid : solid | PIECE | LIMB };
     for (let fixture = body.getFixtureList(); fixture; fixture = fixture.getNext()) {
       fixture.setFilterData({
         groupIndex: 0,
-        categoryBits: bulb ? BULB : PIECE,
+        categoryBits: bead ? BEAD : PIECE,
         maskBits: mode === "loose" || mode === "falling" ? touches[mode] : 0,
       });
     }
@@ -397,11 +531,14 @@ export class Sim {
    * problem; elsewhere the tree gets up to something only now and then.
    */
   private placed(hang: Hang) {
-    const soft = hang.limb !== null && hang.along / hang.limb.plan.length > SOFT_FROM;
-    if (this.isFull) return;
+    const { seat, limb, piece } = hang;
+    if (this.isFull || seat.on === "rack") return;
+    // An icicle weighs too little for the soft end to notice.
+    const tip = seat.on === "limb" && piece.plan.kind !== "icicle" && hang.along / seat.limb.plan.length > SOFT_FROM;
+    const soft = tip || (seat.on === "limb" && seat.limb.plan.grumpy && this.random() < 0.5);
     if (soft) {
-      this.emit({ type: "bob", size: hang.limb!.plan.length });
-      this.kick(hang.limb!, 0.5);
+      this.emit({ type: "bob", size: limb!.plan.length });
+      this.kick(limb!, 0.5);
       this.after(0.7 + this.random() * 0.5, () => this.softProblem(hang));
       return;
     }
@@ -425,7 +562,7 @@ export class Sim {
     if (choice < 0.6) {
       this.dropOne(cause);
     } else if (choice < 0.85) {
-      const other = this.pick(this.others(cause).filter((hang) => hang.limb && hang.piece.plan.kind !== "lights"));
+      const other = this.pick(this.others(cause).filter((hang) => hang.seat.on === "limb" && hang.piece.plan.kind !== "garland"));
       if (other) this.hop(other);
     } else {
       this.shiver();
@@ -456,7 +593,7 @@ export class Sim {
   /** A limb tosses an ornament in an arc, to hang somewhere else on the tree. */
   private hop(hang: Hang) {
     const target = this.freeSpot(hang);
-    if (!target || hang.piece.plan.kind === "lights") return this.slideOff(hang);
+    if (!target || hang.piece.plan.kind === "garland") return this.slideOff(hang);
     if (hang.limb) this.kick(hang.limb, -0.7);
     this.unhook(hang);
     const { body, piece } = hang;
@@ -495,15 +632,15 @@ export class Sim {
     });
     this.after(ADMIRE_SECONDS, () => {
       if (this.finishedAt !== finished) return;
-      const only = this.hangs.filter((hang) => this.hangs.filter((h) => h.piece === hang.piece).length === 1);
-      const hang = this.pick(only) ?? this.hangs[0]!;
+      const only = this.onTree.filter((hang) => this.hangs.filter((h) => h.piece === hang.piece).length === 1);
+      const hang = this.pick(only) ?? this.onTree[0]!;
       for (const same of this.hangs.filter((h) => h.piece === hang.piece && h !== hang)) this.unhook(same);
       this.letGo(hang);
     });
   }
 
   private others(cause?: Hang): Hang[] {
-    return this.hangs.filter((hang) => hang.piece !== cause?.piece && hang.sliding === 0);
+    return this.onTree.filter((hang) => hang.piece !== cause?.piece && hang.sliding === 0);
   }
 
   /** A place on a firm part of another limb, clear of the other ornaments. */
@@ -520,6 +657,20 @@ export class Sim {
 
   private kick(limb: Limb, strength: number) {
     limb.body.setAngularVelocity(limb.body.getAngularVelocity() - limb.plan.dir * strength);
+  }
+
+  /** Now and then a present stirs by itself. */
+  private stirPresents() {
+    this.after(40 + this.random() * 60, () => {
+      this.presents.stir(this.random);
+      this.stirPresents();
+    });
+  }
+
+  private spin(piece: Piece) {
+    if (piece.plan.kind !== "spinner") return;
+    piece.twirl = TWIRL;
+    this.emit({ type: "twirl" });
   }
 
   private nextPatience(): number {
@@ -539,20 +690,30 @@ export class Sim {
   private springLimbs() {
     for (const { plan, body } of this.limbs) {
       const inertia = body.getInertia();
-      const stiffness = 65 * plan.length;
-      const bend = body.getAngle() + plan.dir * REST_DROOP;
+      const stiffness = 65 * plan.length * plan.stiffness;
+      const bend = body.getAngle() - plan.dir * plan.tilt;
       const damping = 0.35 * Math.sqrt(stiffness * inertia);
       body.applyTorque(-stiffness * bend - damping * body.getAngularVelocity());
     }
   }
 
+  /** Twirling slows down, and stops with the front showing. */
+  private twirl() {
+    for (const piece of this.pieces) {
+      if (piece.twirl === 0) continue;
+      piece.twirl = Math.max(piece.twirl * (1 - STEP * 0.7), SLOWEST_TWIRL);
+      piece.turn += piece.twirl * STEP;
+      if (piece.twirl === SLOWEST_TWIRL && Math.sin(piece.turn / 2) ** 2 < 0.01) piece.twirl = piece.turn = 0;
+    }
+  }
+
   private slideHooks() {
     for (const hang of [...this.hangs]) {
-      if (!hang.limb || hang.sliding === 0) continue;
+      if (!this.hangs.includes(hang) || !hang.limb || hang.sliding === 0) continue;
       hang.sliding += 0.9 * STEP;
       hang.along += hang.sliding * STEP;
-      const edge = this.halfWidth - hang.piece.plan.radius;
-      if (hang.along >= hang.limb.plan.length || Math.abs(hang.joint.getAnchorB().x) >= edge) {
+      const { x } = hang.joint.getAnchorB();
+      if (hang.along >= hang.limb.plan.length || this.withinSides(x, hang.piece.plan.radius) !== x) {
         this.unhook(hang);
         this.fall(hang.body, hang.piece);
         this.kick(hang.limb, -0.4);
@@ -567,7 +728,7 @@ export class Sim {
     for (const flight of this.flights.filter(({ lands }) => lands <= this.time)) {
       this.flights.splice(this.flights.indexOf(flight), 1);
       const { piece, body, limb, local } = flight;
-      this.attach(piece, body, { limb, point: limb.body.getWorldPoint(local) });
+      this.attach(piece, body, { on: "limb", limb, point: limb.body.getWorldPoint(local) });
       this.kick(limb, 0.3);
     }
   }
@@ -588,6 +749,7 @@ export class Sim {
         fall.clinked.add(hang.body);
         hang.body.setAngularVelocity(Math.sign(body.getLinearVelocity().x || 1) * 2.5);
         this.emit({ type: "clink", size: hang.piece.plan.radius });
+        this.spin(hang.piece);
       }
     }
   }
@@ -621,8 +783,12 @@ export class Sim {
     for (const fixture of [contact.getFixtureA(), contact.getFixtureB()]) {
       const body = fixture.getBody();
       const piece = this.pieceOf.get(body);
-      if (!piece) continue;
       const strength = impulse / body.getMass();
+      if (fixture.getFilterCategoryBits() === PRESENT && strength > 1 && this.time > this.thudAfter) {
+        this.thudAfter = this.time + 0.12;
+        this.emit({ type: "thud", strength: Math.min(strength / 6, 1) });
+      }
+      if (!piece) continue;
       if (strength < 0.9 || (this.quietUntil.get(piece) ?? 0) > this.time) continue;
       this.quietUntil.set(piece, this.time + 0.09);
       const { kind, radius } = piece.plan;
@@ -637,28 +803,36 @@ export class Sim {
   // Making things
 
   private makeWall(side: number): Body {
-    const wall = this.world.createBody({ position: { x: side * this.halfWidth, y: 0 } });
+    const wall = this.world.createBody({ position: { x: side < 0 ? this.left : this.right, y: 0 } });
     wall.createFixture(new Box(1, 20, { x: side, y: 18 }), { friction: 0.2, filterCategoryBits: FLOOR });
     return wall;
   }
 
-  private makeCrates() {
-    for (const x of CRATE.xs) {
-      for (const side of [-1, 1]) {
-        const center = { x: x + side * (CRATE.width / 2), y: CRATE.height / 2 };
-        this.ground.createFixture(new Box(CRATE.wall / 2, CRATE.height / 2, center), {
-          friction: 0.3,
-          filterCategoryBits: FLOOR,
-        });
-      }
+  private makeCrate() {
+    for (const side of [-1, 1]) {
+      const center = { x: CRATE.x + side * (CRATE.width / 2), y: CRATE.height / 2 };
+      this.ground.createFixture(new Box(CRATE.wall / 2, CRATE.height / 2, center), {
+        friction: 0.3,
+        filterCategoryBits: FLOOR,
+      });
     }
+  }
+
+  /** The shelf over the fire, with a low lip at each end so that nothing rolls off. */
+  private makeMantel() {
+    const { y, width, lip } = MANTEL;
+    const shapes = [
+      new Box(width / 2, 0.1, { x: HEARTH.x, y: y - 0.1 }),
+      ...[-1, 1].map((side) => new Box(0.02, lip / 2 + 0.04, { x: HEARTH.x + (side * width) / 2, y: y + lip / 2 })),
+    ];
+    for (const shape of shapes) this.ground.createFixture(shape, { friction: 0.8, filterCategoryBits: FLOOR });
   }
 
   private makeLimb(plan: LimbPlan): Limb {
     const { dir, length } = plan;
-    const { y, depth } = limbShape(plan, this.height);
-    const root = { x: 0, y };
-    const angle = -dir * REST_DROOP;
+    const { x, y, depth } = limbShape(plan, this.height);
+    const root = { x, y };
+    const angle = dir * plan.tilt;
     const body = this.world.createBody({
       type: "dynamic",
       position: root,
@@ -687,63 +861,61 @@ export class Sim {
   }
 
   private makePieces() {
-    PIECES.forEach((plan, i) => {
-      const crate = CRATE.xs[i % CRATE.xs.length]!;
-      const place = Math.floor(i / CRATE.xs.length);
-      const x = crate + ((place % 4) - 1.5) * 0.48;
-      const y = 0.3 + Math.floor(place / 4) * 0.55;
-      const piece = plan.kind === "lights" ? this.makeLights(plan, x, y) : this.makeSolid(plan, x, y);
+    const shelf = [-1.08, -0.72, -0.3, 0.3, 0.9].map((x) => HEARTH.x + x);
+    const corners = [...CORNERS];
+    let [stowed, racked] = [0, 0];
+    PIECES.forEach((plan) => {
+      let place = { x: 0, y: 0 };
+      const hook = racked;
+      if (plan.home === "mantel") {
+        place = { x: shelf.shift()!, y: MANTEL.y + plan.radius + 0.02 };
+      } else if (plan.home === "corner") {
+        place = corners.shift()!;
+      } else if (plan.home === "rack") {
+        place = { x: RACK.xs[racked++]!, y: RACK.y - plan.radius };
+      } else {
+        place = { x: CRATE.x + ((stowed % 5) - 2) * 0.44, y: 0.3 + Math.floor(stowed / 5) * 0.45 };
+        stowed += 1;
+      }
+      const { x, y } = place;
+      const piece = plan.kind === "garland" ? this.makeGarland(plan, x, y) : this.makeSolid(plan, x, y);
       this.pieces.push(piece);
       for (const body of piece.bodies) {
         this.pieceOf.set(body, piece);
         this.setMode(body, piece, "loose");
       }
+      if (plan.home === "corner") this.attach(piece, piece.bodies[BEADS / 2]!, { on: "rack", hook: null, point: Vec2.clone(place) });
+      if (plan.home === "rack") this.attach(piece, piece.bodies[0]!, { on: "rack", hook, point: new Vec2(x, RACK.y) });
     });
   }
 
   private makeSolid(plan: PiecePlan, x: number, y: number): Piece {
     const body = this.world.createBody({ type: "dynamic", position: { x, y } });
     const r = plan.radius;
-    const shape =
-      plan.kind === "bell"
-        ? new Polygon([
-            { x: -r, y: -r },
-            { x: r, y: -r },
-            { x: r * 0.55, y: r * 0.6 },
-            { x: 0, y: r },
-            { x: -r * 0.55, y: r * 0.6 },
-          ])
-        : plan.kind === "star"
-          ? new Polygon(
-              Array.from({ length: 5 }, (_, i) => {
-                const angle = Math.PI / 2 + (i * Math.PI * 2) / 5;
-                return { x: Math.cos(angle) * r, y: Math.sin(angle) * r };
-              }),
-            )
-          : new Circle(r);
-    body.createFixture(shape, { density: 1, friction: 0.35, restitution: plan.kind === "bauble" ? 0.5 : 0.3 });
+    const outline = OUTLINES[plan.kind];
+    const shape = outline ? new Polygon(outline.map(([a, b]) => ({ x: a * r, y: b * r }))) : new Circle(r);
+    body.createFixture(shape, { density: 1, friction: 0.35, restitution: outline ? 0.25 : 0.5 });
     body.getFixtureList()!.setDensity(plan.mass / body.getMass());
     body.resetMassData();
-    return { plan, bodies: [body], hook: new Vec2(0, r + 0.07) };
+    return { plan, bodies: [body], hook: new Vec2(0, r + 0.05), turn: 0, twirl: 0 };
   }
 
-  private makeLights(plan: PiecePlan, x: number, y: number): Piece {
-    const bodies = Array.from({ length: BULBS }, (_, i) => {
-      const position = { x: x + (i % 2 ? 0.1 : -0.1), y: y + i * 0.1 };
+  private makeGarland(plan: PiecePlan, x: number, y: number): Piece {
+    const bodies = Array.from({ length: BEADS }, (_, i) => {
+      const position = { x: x + (i - BEADS / 2) * 0.03, y: y - Math.abs(i - BEADS / 2) * 0.08 };
       const body = this.world.createBody({ type: "dynamic", position, linearDamping: 0.5 });
       body.createFixture(new Circle(plan.radius), {
-        density: plan.mass / BULBS / (Math.PI * plan.radius ** 2),
+        density: plan.mass / BEADS / (Math.PI * plan.radius ** 2),
         friction: 0.6,
         restitution: 0.2,
       });
       return body;
     });
-    for (let i = 1; i < BULBS; i++) {
-      const [a, b] = [bodies[i - 1]!, bodies[i]!];
-      const joint = new DistanceJoint({}, a, b, a.getPosition(), b.getPosition());
-      joint.setLength(BULB_GAP);
-      this.world.createJoint(joint);
+    for (let i = 1; i < BEADS; i++) {
+      const [bodyA, bodyB] = [bodies[i - 1]!, bodies[i]!];
+      const middle = { x: 0, y: 0 };
+      this.world.createJoint(new RopeJoint({ bodyA, bodyB, localAnchorA: middle, localAnchorB: middle, maxLength: BEAD_GAP }));
     }
-    return { plan, bodies, hook: new Vec2(0, 0) };
+    return { plan, bodies, hook: new Vec2(0, 0), turn: 0, twirl: 0 };
   }
 }
