@@ -40,6 +40,7 @@ function showCaption() {
 app.canvas.classList.add("shown");
 
 let owed = 0;
+let clockAt = Date.now();
 app.ticker.add((ticker) => {
   const seconds = Math.min(ticker.deltaMS / 1000, 0.1);
   owed += seconds;
@@ -52,7 +53,10 @@ app.ticker.add((ticker) => {
     if (event.type === "full") showCaption();
   }
   lights.step(seconds);
-  room.step(seconds);
+  // The clock keeps the real time, even after the page has been hidden.
+  const nowAt = Date.now();
+  room.step((nowAt - clockAt) / 1000);
+  clockAt = nowAt;
   view.draw(seconds);
 });
 app.renderer.on("resize", () => view.resize());

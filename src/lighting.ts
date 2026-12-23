@@ -15,7 +15,7 @@ export interface Glow {
 }
 
 /**
- * The light on the scene. It starts from the color everything is seen in, which each light
+ * The light on the scene. It starts from the colour everything is seen in, which each light
  * brightens around it, and the scene is multiplied by the result.
  */
 export class Lighting {

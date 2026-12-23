@@ -1,7 +1,8 @@
 import type { Sprite } from "pixi.js";
-import { drawBerry, drawBow, drawHolly } from "./interior";
 import type { PresentPlan } from "./layout";
-import { between, css, mix, paint, seeded, type Pen } from "./paint";
+import { css, mix, paint, type Pen } from "./paint";
+import { between, seeded } from "./random";
+import { drawBerry, drawBow, drawHolly } from "./trimmings";
 
 const INK = 0x1c0f14;
 const LEAF = 0x3d7449;

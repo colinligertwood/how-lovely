@@ -31,19 +31,6 @@ export function paint(area: Area, sharpness: number, draw: (pen: Pen) => void): 
 
 export const around = (radius: number): Area => ({ left: -radius, right: radius, bottom: -radius, top: radius });
 
-/** Repeatable random numbers from 0 to 1, so that a repainted picture looks the same. */
-export function seeded(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export const between = (random: () => number, least: number, most: number) => least + random() * (most - least);
-
 export const clamp = (value: number, least = 0, most = 1) => Math.min(Math.max(value, least), most);
 
 export function mix(from: number, to: number, amount: number): number {

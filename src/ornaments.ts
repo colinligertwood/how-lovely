@@ -1,7 +1,8 @@
 import { Container, type Sprite } from "pixi.js";
-import { drawBow, drawHolly } from "./interior";
 import type { PiecePlan } from "./layout";
-import { around, between, css, mix, paint, seeded, type Area, type Pen } from "./paint";
+import { around, css, mix, paint, type Area, type Pen } from "./paint";
+import { between, seeded } from "./random";
+import { drawBow, drawHolly } from "./trimmings";
 
 const INK = 0x1c0f14;
 const CREAM = 0xfff4dc;
@@ -393,7 +394,7 @@ function drawCap(pen: Pen, r: number) {
 const paintCap = (r: number, sharpness: number): Sprite =>
   paint({ left: -r, right: r, bottom: r * 0.7, top: r + 0.16 }, sharpness, (pen) => drawCap(pen, r));
 
-/** The glass of a ball: its color, and its pattern. */
+/** The glass of a ball: its colour, and its pattern. */
 function paintGlass({ kind, radius: r, color }: PiecePlan, index: number, sharpness: number): Sprite {
   const random = seeded(index + 40);
   const accent = color === PALE ? RED : mix(color, CREAM, 0.75);
@@ -460,7 +461,7 @@ function paintGlass({ kind, radius: r, color }: PiecePlan, index: number, sharpn
   });
 }
 
-/** A fluted hollow pressed into the glass, in rings of silver, gold, and color. */
+/** A fluted hollow pressed into the glass, in rings of silver, gold, and colour. */
 function drawHollow(pen: Pen, r: number, color: number, accent: number) {
   const rings = [
     { size: 0.74, rays: 24, tones: [mix(0xe8edf2, accent, 0.2), 0x8d99a8] },

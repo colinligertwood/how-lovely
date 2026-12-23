@@ -1,7 +1,9 @@
 import type { Sprite } from "pixi.js";
 import { BELOW_FLOOR, CRATE, FIRE, FLOOR_BACK, HEARTH, MANTEL, RACK, SWITCH, clockPlace, lanternPlace, windowPlace } from "./layout";
-import { around, between, clamp, css, mix, paint, seeded, type Pen } from "./paint";
+import { around, clamp, css, mix, paint, type Pen } from "./paint";
+import { between, seeded } from "./random";
 import { drawSpray } from "./tree";
+import { drawBerry, drawBow, drawHolly } from "./trimmings";
 
 const PLASTER = 0xe6d2a6;
 const OAK = 0x9a6435;
@@ -34,7 +36,7 @@ export function paintInterior(screen: Screen, sharpness: number): Sprite {
   });
 }
 
-/** Troweled plaster, a little uneven. */
+/** Trowelled plaster, a little uneven. */
 function drawPlaster(pen: Pen, { left, right, top }: Screen) {
   const random = seeded(3);
   pen.fillStyle = css(PLASTER);
@@ -58,7 +60,7 @@ function drawPlaster(pen: Pen, { left, right, top }: Screen) {
 }
 
 /** A board with its grain along its length, lit from above and to the left. */
-export function drawBoard(pen: Pen, x: number, y: number, width: number, height: number, tone: number, random: () => number, edge = 0.012) {
+function drawBoard(pen: Pen, x: number, y: number, width: number, height: number, tone: number, random: () => number, edge = 0.012) {
   const along = width > height;
   const wood = along ? pen.createLinearGradient(0, y + height, 0, y) : pen.createLinearGradient(x, 0, x + width, 0);
   wood.addColorStop(0, css(mix(tone, 0xffdf9f, 0.28)));
@@ -175,10 +177,8 @@ function drawWindow(pen: Pen, { top }: Screen, sharpness: number) {
     pen.fillRect(left, bottom, width, height);
   });
   pen.clearRect(left + 0.05, bottom + 0.05, width - 0.1, height - 0.1);
-  const uprights = [left + frame, -1.65, -1.5, 1.5, 1.65, right - frame];
-  for (const [from, to] of [[uprights[0]!, uprights[1]!], [uprights[2]!, uprights[3]!], [uprights[4]!, uprights[5]!]] as const) {
-    drawFrost(pen, from, to, bottom + frame, bar, random);
-  }
+  const panes = [[left + frame, -1.65], [-1.5, 1.5], [1.65, right - frame]] as const;
+  for (const [from, to] of panes) drawFrost(pen, from, to, bottom + frame, bar, random);
   // The glass is darker just inside the frame.
   const inset = (x: number, y: number, w: number, h: number) => {
     const shade = w > h ? pen.createLinearGradient(0, y + h, 0, y) : pen.createLinearGradient(x, 0, x + w, 0);
@@ -187,9 +187,9 @@ function drawWindow(pen: Pen, { top }: Screen, sharpness: number) {
     pen.fillStyle = shade;
     pen.fillRect(x, y, w, h);
   };
-  for (const [from, to] of [[uprights[0]!, -1.65], [-1.5, 1.5], [1.65, uprights[5]!]] as const) inset(from, bar - 0.08, to - from, 0.08);
+  for (const [from, to] of panes) inset(from, bar - 0.08, to - from, 0.08);
   inset(left + frame, place.top - frame - 0.08, width - frame * 2, 0.08);
-  for (const x of [left + frame, -1.5, 1.65]) inset(x, bottom, 0.06, height);
+  for (const [from] of panes) inset(from, bottom, 0.06, height);
 
   drawBoard(pen, left, bar, width, 0.15, OAK, random);
   for (const x of [-0.8, 0.7]) drawBoard(pen, x, bar + 0.15, 0.1, place.top - frame - bar - 0.15, OAK, random);
@@ -447,62 +447,6 @@ function drawClock(pen: Pen, height: number, sharpness: number) {
   pen.restore();
 }
 
-export function drawBerry(pen: Pen, x: number, y: number, size: number, color = 0xb8222b) {
-  const berry = pen.createRadialGradient(x - size * 0.35, y + size * 0.35, 0, x, y, size);
-  berry.addColorStop(0, css(mix(color, 0xffffff, 0.7)));
-  berry.addColorStop(0.35, css(color));
-  berry.addColorStop(1, css(mix(color, 0x1c0f14, 0.6)));
-  pen.fillStyle = berry;
-  pen.beginPath();
-  pen.arc(x, y, size, 0, Math.PI * 2);
-  pen.fill();
-}
-
-/** A satin bow with two loops and two tails. */
-export function drawBow(pen: Pen, x: number, y: number, size: number, color: number, tails = true) {
-  const dark = mix(color, 0x1c0f14, 0.5);
-  const lit = mix(color, 0xffffff, 0.4);
-  pen.save();
-  pen.translate(x, y);
-  pen.scale(size, size);
-  for (const side of [-1, 1]) {
-    const satin = pen.createLinearGradient(0, 0, side, 0.35);
-    satin.addColorStop(0, css(dark));
-    satin.addColorStop(0.45, css(side < 0 ? lit : mix(color, lit, 0.45)));
-    satin.addColorStop(0.75, css(color));
-    satin.addColorStop(1, css(dark));
-    pen.fillStyle = satin;
-    if (tails) {
-      pen.beginPath();
-      pen.moveTo(0, 0);
-      pen.quadraticCurveTo(side * 0.22, -0.4, side * 0.62, -0.85);
-      pen.lineTo(side * 0.5, -0.98);
-      pen.lineTo(side * 0.34, -0.92);
-      pen.quadraticCurveTo(side * 0.08, -0.5, 0, 0);
-      pen.fill();
-    }
-    pen.beginPath();
-    pen.moveTo(0, 0);
-    pen.bezierCurveTo(side * 0.35, 0.62, side * 1.12, 0.55, side * 1, 0.05);
-    pen.bezierCurveTo(side * 0.92, -0.36, side * 0.35, -0.22, 0, 0);
-    pen.fill();
-    pen.fillStyle = css(dark, 0.7);
-    pen.beginPath();
-    pen.moveTo(side * 0.16, 0.03);
-    pen.bezierCurveTo(side * 0.45, 0.32, side * 0.82, 0.3, side * 0.78, 0.06);
-    pen.bezierCurveTo(side * 0.7, -0.12, side * 0.4, -0.08, side * 0.16, 0.03);
-    pen.fill();
-  }
-  const knot = pen.createRadialGradient(-0.06, 0.08, 0, 0, 0, 0.22);
-  knot.addColorStop(0, css(lit));
-  knot.addColorStop(1, css(mix(color, dark, 0.4)));
-  pen.fillStyle = knot;
-  pen.beginPath();
-  pen.ellipse(0, 0, 0.2, 0.18, 0, 0, Math.PI * 2);
-  pen.fill();
-  pen.restore();
-}
-
 /** One of the clock's hands, pointing up from 0, 0. */
 export function paintHand(length: number, width: number, sharpness: number): Sprite {
   return paint({ left: -width * 3, right: width * 3, bottom: -length * 0.3, top: length * 1.05 }, sharpness, (pen) => {
@@ -571,9 +515,8 @@ export function paintDayMark(body: "sun" | "moon", size: number, sharpness: numb
 const LANTERN = { half: 0.17, up: 0.18, down: 0.22 };
 
 function drawLanternBody(pen: Pen, height: number, sharpness: number) {
-  const random = seeded(53);
   const { x, y } = lanternPlace(height);
-  const { half, up, down } = LANTERN;
+  const { up } = LANTERN;
   pen.strokeStyle = css(0x2e1c12);
   pen.lineWidth = 0.014;
   for (let link = y + 0.33, i = 0; link < height - BEAM; link += 0.045, i++) {
@@ -597,13 +540,11 @@ function drawLanternBody(pen: Pen, height: number, sharpness: number) {
     pen.closePath();
     pen.fill();
   });
-  drawMica(pen, x, y, [0xc9a467, 0xa87f45, 0x8a6434]);
-  for (const bx of [-half, -0.0175, half - 0.035]) drawBoard(pen, x + bx, y - down, 0.035, up + down, DARK_OAK, random, 0.006);
-  for (const by of [-down, 0.045, up - 0.03]) drawBoard(pen, x - half, y + by, half * 2, 0.035, DARK_OAK, random, 0.006);
+  drawLanternPanes(pen, x, y, [0xc9a467, 0xa87f45, 0x8a6434]);
 }
 
-/** The lantern's amber panes. */
-function drawMica(pen: Pen, x: number, y: number, [inner, middle, outer]: [number, number, number]) {
+/** The lantern's amber panes, and the bars over them. */
+function drawLanternPanes(pen: Pen, x: number, y: number, [inner, middle, outer]: [number, number, number]) {
   const { half, up, down } = LANTERN;
   const mica = pen.createRadialGradient(x, y - 0.03, 0, x, y - 0.03, 0.25);
   mica.addColorStop(0, css(inner));
@@ -611,17 +552,17 @@ function drawMica(pen: Pen, x: number, y: number, [inner, middle, outer]: [numbe
   mica.addColorStop(1, css(outer));
   pen.fillStyle = mica;
   pen.fillRect(x - half, y - down, half * 2, up + down);
+  const random = seeded(53);
+  for (const bx of [-half, -0.0175, half - 0.035]) drawBoard(pen, x + bx, y - down, 0.035, up + down, DARK_OAK, random, 0.006);
+  for (const by of [-down, 0.045, up - 0.03]) drawBoard(pen, x - half, y + by, half * 2, 0.035, DARK_OAK, random, 0.006);
 }
 
 /** The lantern's panes when it's on, to go over it. */
 export function paintLanternLight(height: number, sharpness: number): Sprite {
-  const random = seeded(53);
   const { x, y } = lanternPlace(height);
   const { half, up, down } = LANTERN;
   return paint({ left: x - half, right: x + half, bottom: y - down, top: y + up }, sharpness, (pen) => {
-    drawMica(pen, x, y, [0xfffbe0, 0xffe49a, 0xf3a94c]);
-    for (const bx of [-half, -0.0175, half - 0.035]) drawBoard(pen, x + bx, y - down, 0.035, up + down, DARK_OAK, random, 0.006);
-    for (const by of [-down, 0.045, up - 0.03]) drawBoard(pen, x - half, y + by, half * 2, 0.035, DARK_OAK, random, 0.006);
+    drawLanternPanes(pen, x, y, [0xfffbe0, 0xffe49a, 0xf3a94c]);
   });
 }
 
@@ -780,29 +721,6 @@ export function paintCrateFront(sharpness: number): Sprite {
     for (const side of [-1, 1]) drawHolly(pen, x, 0.13, 0.34, side * 0.22 + (side < 0 ? Math.PI : 0), side < 0 ? 0x3d7449 : 0x336440);
     for (const [bx, by] of [[-0.045, 0.11], [0.05, 0.12], [0, 0.175]] as const) drawBerry(pen, x + bx, by, 0.042);
   });
-}
-
-/** A holly leaf, `long` metres from its stem to its point. */
-export function drawHolly(pen: Pen, x: number, y: number, long: number, angle: number, color: number) {
-  pen.save();
-  pen.translate(x, y);
-  pen.rotate(angle);
-  pen.scale(long, long);
-  pen.beginPath();
-  pen.moveTo(0.04, 0);
-  for (let i = 0; i < 4; i++) pen.quadraticCurveTo(0.17 + i * 0.2, 0.08, 0.24 + i * 0.2, 0.25 - i * 0.05);
-  pen.quadraticCurveTo(0.92, 0.04, 1, 0);
-  for (let i = 3; i >= 0; i--) pen.quadraticCurveTo(0.31 + i * 0.2, -0.08, 0.24 + i * 0.2, -0.25 + i * 0.05);
-  pen.quadraticCurveTo(0.12, -0.06, 0.04, 0);
-  pen.fillStyle = css(color);
-  pen.fill();
-  pen.strokeStyle = css(mix(color, 0xffffff, 0.45), 0.8);
-  pen.lineWidth = 0.025;
-  pen.beginPath();
-  pen.moveTo(0.06, 0);
-  pen.lineTo(0.94, 0);
-  pen.stroke();
-  pen.restore();
 }
 
 /** Curls of packing straw. */

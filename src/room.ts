@@ -26,7 +26,7 @@ export class Room {
 
   step(seconds: number) {
     if (!this.hold) this.turn(seconds / 3600);
-    this.lamp += ((this.lampOn ? 1 : 0) - this.lamp) * Math.min(seconds * LAMP_SPEED, 1);
+    this.lamp += ((this.lampOn ? 1 : 0) - this.lamp) * Math.min(Math.max(seconds * LAMP_SPEED, 0), 1);
   }
 
   /** Flips the switch if a point is on it. */
@@ -60,7 +60,7 @@ export class Room {
   }
 
   private turn(hours: number) {
-    this.hours = (this.hours + hours + 24) % 24;
+    this.hours = (((this.hours + hours) % 24) + 24) % 24;
   }
 
   /** The angle of a point about the middle of the clock, clockwise from 12. */

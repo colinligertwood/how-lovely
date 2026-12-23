@@ -108,6 +108,17 @@ describe("the odd ones", () => {
   });
 });
 
+test("the lights stay as they are when the screen's height hardly changes", () => {
+  const sim = started();
+  const lights = new Lights(sim.limbs, seeded(3));
+  lights.fit(LEAST_HEIGHT);
+  const { strings } = lights;
+  lights.fit(LEAST_HEIGHT + 0.05);
+  expect(lights.strings).toBe(strings);
+  lights.fit(11);
+  expect(lights.strings.length).toBeGreaterThan(strings.length);
+});
+
 test("a bulb that goes out is lit again by a tap", () => {
   const sim = started();
   const lights = new Lights(sim.limbs, seeded(3));

@@ -304,7 +304,7 @@ export class Sounds {
  * Fades the end of the loop into the same moment one repeat earlier, just before the loop
  * starts, so that playing on from the start continues the same wave.
  */
-export function smoothJoin(buffer: Pick<AudioBuffer, "sampleRate" | "numberOfChannels" | "getChannelData">) {
+function smoothJoin(buffer: Pick<AudioBuffer, "sampleRate" | "numberOfChannels" | "getChannelData">) {
   const length = Math.round(loop.seconds * buffer.sampleRate);
   const end = Math.round((loop.start + loop.seconds) * buffer.sampleRate);
   const fade = Math.round(0.05 * buffer.sampleRate);
