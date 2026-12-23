@@ -1,4 +1,5 @@
-# Tests the game and builds it, on every push to main and every pull request.
+# Tests the game and builds it, on every push to main and every pull request. What's pushed to
+# main is then published on GitHub Pages. The repository's Pages setting has to be "GitHub Actions".
 name: Tests
 
 on:
@@ -13,11 +14,31 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - if: github.event_name == 'push'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  publish:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    concurrency:
+      group: pages
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5
