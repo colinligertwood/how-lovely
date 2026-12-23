@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>How Lovely</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#6f5a4a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="How Lovely" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon-512.png" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #6f5a4a;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+      canvas {
+        display: block;
+        touch-action: none;
+      }
+      #caption {
+        position: fixed;
+        inset: 9% auto auto 6%;
+        margin: 0;
+        font: italic 400 clamp(1.8rem, 4.5vw, 3.4rem) Georgia, serif;
+        color: #f6ecd8;
+        opacity: 0;
+        transition: opacity 1.2s;
+        pointer-events: none;
+      }
+      #caption.shown {
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="caption" role="status"></p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "how-lovely",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "play": "npm run build && vite preview --host --port 4173 --strictPort",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "pixi.js": "^8.24.0",
+    "planck": "^1.5.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
