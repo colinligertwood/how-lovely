@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { LEAST_HEIGHT, LIMBS, SOFT_FROM } from "../src/layout";
-import { LEFT, MISCHIEF, RIGHT, SEEDS, hangAll, run, seeded, started } from "./helpers";
+import { LEFT, MISCHIEF, RIGHT, SEEDS, hangAll, index, run, seeded, started } from "./helpers";
 
 describe("mischief", () => {
   test("leaves the first few ornaments alone", () => {
@@ -35,6 +35,25 @@ describe("mischief", () => {
       count = sim.hungCount;
     }
     expect(count).toBeGreaterThan(8);
+  });
+
+  test.each(SEEDS)("never drops an ornament with a candy cane hooked on it (seed %i)", (seed) => {
+    const sim = started(seed);
+    const cane = sim.pieces[index("cane")]!;
+    const [host, ...others] = sim.pieces.filter(({ plan }) => plan.kind === "bauble" || plan.kind === "drop");
+    sim.hang(host!, sim.limbs[3]!, 0.5);
+    run(sim, 2);
+    const { x, y } = host!.bodies[0]!.getPosition();
+    sim.grab(1, cane.bodies[0]!.getPosition(), 0);
+    sim.move(1, { x, y });
+    run(sim, 1);
+    sim.release(1);
+    others.forEach((piece, i) => {
+      const count = sim.hungCount;
+      sim.hang(piece, sim.limbs[(i * 2) % 7]!, 0.35);
+      run(sim, 4);
+      expect(sim.hungCount).toBeGreaterThanOrEqual(count);
+    });
   });
 
   test("leaves an arrangement alone while nothing is being hung", () => {

@@ -1,6 +1,7 @@
 import { Container, Sprite, type Texture } from "pixi.js";
 import { FIRE } from "./layout";
-import { between, css, mix, paint, seeded, type Pen } from "./paint";
+import { css, mix, paint, type Pen } from "./paint";
+import { between, seeded } from "./random";
 
 const BASE = FIRE.bottom + 0.1;
 /** Each flame: where it is, its height and width, how quickly it wavers, and whether it's in front of the logs. */

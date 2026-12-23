@@ -142,7 +142,7 @@ export type SimEvent =
   | { type: "bulb" }
   | { type: "full" };
 
-/** Whether a point is in the crate, or less than a distance above one. */
+/** Whether a point is in the crate, or less than a distance above it. */
 function overCrate({ x, y }: Vec2, above: number): boolean {
   return y < CRATE.height + above && Math.abs(x - CRATE.x) < CRATE.width / 2;
 }
@@ -202,11 +202,6 @@ export class Sim {
 
   get isFull(): boolean {
     return this.hungCount === this.pieces.length;
-  }
-
-  /** From 0 for a bare tree to 1 for a finished one. */
-  get fullness(): number {
-    return this.hungCount / this.pieces.length;
   }
 
   /** Whether it's on the tree. */
@@ -632,15 +627,20 @@ export class Sim {
     });
     this.after(ADMIRE_SECONDS, () => {
       if (this.finishedAt !== finished) return;
-      const only = this.onTree.filter((hang) => this.hangs.filter((h) => h.piece === hang.piece).length === 1);
+      const only = this.others().filter((hang) => this.hangs.filter((h) => h.piece === hang.piece).length === 1);
       const hang = this.pick(only) ?? this.onTree[0]!;
       for (const same of this.hangs.filter((h) => h.piece === hang.piece && h !== hang)) this.unhook(same);
       this.letGo(hang);
     });
   }
 
+  /** What the tree could play with: everything on it but what was just hung, and what holds up a candy cane. */
   private others(cause?: Hang): Hang[] {
-    return this.onTree.filter((hang) => hang.piece !== cause?.piece && hang.sliding === 0);
+    return this.onTree.filter((hang) => hang.piece !== cause?.piece && hang.sliding === 0 && !this.isHost(hang));
+  }
+
+  private isHost({ body }: Hang): boolean {
+    return this.hangs.some(({ seat }) => seat.on === "ornament" && seat.host === body);
   }
 
   /** A place on a firm part of another limb, clear of the other ornaments. */

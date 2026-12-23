@@ -1,15 +1,16 @@
 import { Container, Sprite } from "pixi.js";
 import { windowPlace } from "./layout";
-import { around, between, css, mix, paint, seeded, softCircle, type Area, type Pen } from "./paint";
+import { around, css, mix, paint, softCircle, type Area, type Pen } from "./paint";
+import { between, seeded } from "./random";
 
 /** What can be seen through the window, for a room of a height. */
-export const viewArea = (height: number): Area => {
+const viewArea = (height: number): Area => {
   const { left, right, bottom, top } = windowPlace(height);
   return { left, right, bottom, top };
 };
 
 /** The top of the snow, at a place across the window. */
-export function hill(x: number, height: number): number {
+function hill(x: number, height: number): number {
   const { bottom, top } = windowPlace(height);
   return bottom + 0.2 + (top - bottom) * 0.27 + 0.14 * Math.sin(x * 1.3 + 3.6) + 0.05 * Math.sin(x * 3.1);
 }
@@ -31,7 +32,7 @@ function streaks(pen: Pen, { left, right, bottom, top }: Area, count: number, st
   }
 }
 
-/** The sky at the horizon, in white, to be colored for the time of day. */
+/** The sky at the horizon, in white, to be coloured for the time of day. */
 export function paintSky(height: number, sharpness: number): Sprite {
   const area = viewArea(height);
   return paint(area, sharpness / 2, (pen) => {
@@ -55,7 +56,7 @@ export function paintHighSky(height: number, sharpness: number): Sprite {
   });
 }
 
-/** Hills under snow, with fir trees and a cottage, to be colored for the time of day. */
+/** Hills under snow, with fir trees and a cottage, to be coloured for the time of day. */
 export function paintHills(height: number, sharpness: number): Sprite {
   const random = seeded(12);
   const area = viewArea(height);
@@ -220,7 +221,7 @@ interface Flake {
   fall: number;
 }
 
-/** Snow that drifts down past the window, in white, to be colored for the time of day. */
+/** Snow that drifts down past the window, in white, to be coloured for the time of day. */
 export class Snowfall {
   readonly shape = new Container();
   private readonly area: Area;

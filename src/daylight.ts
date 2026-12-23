@@ -6,7 +6,7 @@ export interface Daylight {
   sky: Rgb;
   high: Rgb;
   snow: Rgb;
-  /** What comes in through the window: the color that everything in the room is seen in. */
+  /** What comes in through the window: the colour that everything in the room is seen in. */
   room: Rgb;
   /** From 0 in the middle of the day to 1 at night. */
   dark: number;
@@ -46,7 +46,7 @@ export function daylight(hours: number): Daylight {
   };
 }
 
-export function mixed(a: Rgb, b: Rgb, t: number): Rgb {
+function mixed(a: Rgb, b: Rgb, t: number): Rgb {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 

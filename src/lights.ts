@@ -46,9 +46,10 @@ export class Lights {
     this.nextOut = this.wait();
   }
 
-  /** Strings the lights again for a tree that fills a height. */
+  /** Strings the lights for a tree that fills a height, unless it already has as many strings as it needs. */
   fit(height: number) {
     const count = Math.round(4 + limbRange(height) * 1.2);
+    if (count === this.strings.length) return;
     this.strings = Array.from({ length: count }, (_, i) => {
       const side = i % 2 === 0 ? -1 : 1;
       const from = this.pin(side, i / count);

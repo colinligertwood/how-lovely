@@ -1,16 +1,8 @@
 import { LEAST_HEIGHT, PIECES, TRUNK_ACROSS, VIEW_WIDTH } from "../src/layout";
+import { seeded } from "../src/random";
 import { Sim, STEP, type SimEvent } from "../src/sim";
 
-/** Repeatable random numbers from 0 to 1. */
-export function seeded(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { seeded };
 
 export const LEFT = -VIEW_WIDTH * TRUNK_ACROSS;
 export const RIGHT = VIEW_WIDTH * (1 - TRUNK_ACROSS);

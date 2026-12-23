@@ -1,6 +1,7 @@
 import type { Sprite } from "pixi.js";
 import { SOFT_FROM, isTall, trunkX } from "./layout";
-import { between, clamp, css, mix, paint, seeded, type Pen } from "./paint";
+import { clamp, css, mix, paint, type Pen } from "./paint";
+import { between, seeded } from "./random";
 import type { Limb } from "./sim";
 
 const DEEP = 0x11261d;
@@ -19,7 +20,7 @@ interface Point {
   y: number;
 }
 
-export interface Spray {
+interface Spray {
   from: Point;
   to: Point;
   /** From 0 in the dark to 1 in full light. */
@@ -30,7 +31,7 @@ export interface Spray {
   needle?: number;
 }
 
-/** The color of needles in some light, through four shades from dark to bright. */
+/** The colour of needles in some light, through four shades from dark to bright. */
 function ramp(light: number, ...[dark, dim, clear, bright]: [number, number, number, number]): number {
   if (light < 0.35) return mix(dark, dim, light / 0.35);
   if (light < 0.65) return mix(dim, clear, (light - 0.35) / 0.3);

@@ -40,6 +40,14 @@ describe("the clock", () => {
     expect(room.hours).toBeCloseTo(0.5, 3);
   });
 
+  test("catches up after a long sleep", () => {
+    const room = roomAt(22);
+    room.step(51 * 3600);
+    expect(room.hours).toBeCloseTo(1, 5);
+    room.step(-3 * 3600);
+    expect(room.hours).toBeCloseTo(22, 5);
+  });
+
   test("ignores a touch that isn't on it, and a second finger", () => {
     const room = roomAt(9);
     expect(room.grab(1, { x: 0, y: 3 })).toBe(false);
