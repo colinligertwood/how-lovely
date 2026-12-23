@@ -4,6 +4,8 @@
 
 A quiet game about decorating a Christmas tree just the way you like it. Take ornaments out of the crate, or from the mantel, and hang them wherever you please. The tree has a sense of humour: now and then a bauble lets go, or hops to another limb. It's never quite finished. The presents under it can be moved, stacked, and shaken, but not opened.
 
+**Play it at [colinligertwood.github.io/how-lovely](https://colinligertwood.github.io/how-lovely/).** On an iPad, open it in Safari: Share › Add to Home Screen gives it an icon and opens it full screen.
+
 ## Running it
 
 You need Node.js 22.12 or later.
@@ -14,7 +16,7 @@ You need Node.js 22.12 or later.
 - `npm test` tests the physics, the clock, and the music.
 - `npm run build` puts the finished game in `dist/`, which any web server can host as it is.
 
-On an iPad, open the network address in Safari. Share › Add to Home Screen gives it an icon and opens it full screen.
+GitHub Actions publishes `main` to the address above whenever it's pushed.
 
 ## How it's built
 
