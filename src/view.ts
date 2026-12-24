@@ -7,7 +7,8 @@ import { CatPicture } from "./cat-picture";
 import { daylight, inTheSky, type Rgb } from "./daylight";
 import { paintCandleFlame } from "./details";
 import { Fire, paintLog } from "./fire";
-import { DIAL, KNOB, onDial, paintDial, paintFurniture, paintKnob, paintLampLight, paintNeedle } from "./furniture";
+import { Firelight, type Stone } from "./firebox";
+import { DIAL, KNOB, onDial, paintDial, paintFurniture, paintKnob, paintLampLight, paintNeedle, paintRug } from "./furniture";
 import {
   paintCover,
   paintDayMark,
@@ -32,6 +33,7 @@ import { type Radio, STATIONS } from "./radio";
 import { REWARD_WIDTH, Reward } from "./reward";
 import type { Room } from "./room";
 import type { Limb, Piece, Sim } from "./sim";
+import { Shade } from "./shade";
 import { Sleigh } from "./sleigh";
 import { SleighPicture } from "./sleigh-picture";
 import { backBoughs, hang, paintBough, paintFront, paintTrunk } from "./tree";
@@ -77,6 +79,10 @@ export class View {
     cottage: new Container(),
     snow: new Container(),
     interior: new Container(),
+    dusk: new Container(),
+    firelight: new Container(),
+    rug: new Container(),
+    floorShade: new Container(),
     furniture: new Container(),
     globe: new Container(),
     candles: new Container(),
@@ -98,6 +104,7 @@ export class View {
     front: new Container(),
     wires: new Container(),
     bulbs: new Container(),
+    presentShade: new Container(),
     presents: new Container(),
     shadows: new Container(),
     threads: new Container(),
@@ -118,6 +125,8 @@ export class View {
   private boxes: { present: Present; shape: Container }[] = [];
   private lamps: { string: Lights["strings"][number]; bulb: Bulb; shape: Container; lit: Sprite; out: Sprite }[] = [];
   private fire!: Fire;
+  private shade!: Shade;
+  private firelight!: Firelight;
   readonly wind = new Wind();
   private snowfall!: Snowfall;
   readonly sleigh = new Sleigh();
@@ -252,7 +261,15 @@ export class View {
     this.snowfall = new Snowfall(top, sharpness);
     layers.snow.addChild(this.snowfall.shape);
 
-    layers.interior.addChild(paintInterior(screen, sharpness));
+    const stones: Stone[] = [];
+    const interior = layers.interior.addChild(paintInterior(screen, sharpness, stones));
+    this.firelight = new Firelight(stones, sharpness);
+    layers.firelight.addChild(this.firelight.shape);
+    layers.rug.addChild(paintRug(sharpness));
+    this.shade = new Shade(screen, interior, this.sim.presents.all.length, sharpness / 2);
+    layers.dusk.addChild(this.shade.walls);
+    layers.floorShade.addChild(this.shade.floor);
+    layers.presentShade.addChild(this.shade.underPresents);
     layers.furniture.addChild(paintFurniture(screen, sharpness));
     this.fillGlobe(sharpness);
     for (const { x, y } of CANDLES) {
@@ -499,6 +516,9 @@ export class View {
 
     const { dark } = now;
     const { burning, heat, flare, duck, draft } = this.hearth;
+    const { presents } = this.sim;
+    this.firelight.draw(this.hearth, dark);
+    this.shade.draw(this.hearth, presents.all.map((present) => ({ present, isHeld: presents.isHeld(present) })), dark, lamp);
     layers.cottage.alpha = dark;
     const night = dark * (1 - 0.2 * lamp);
     const { top } = this.screen;

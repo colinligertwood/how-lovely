@@ -1,5 +1,6 @@
 import type { Sprite } from "pixi.js";
 import { drawDetails, drawWallpaper } from "./details";
+import { type Stone, drawFirebox } from "./firebox";
 import { SWEEP } from "./knob";
 import { BEAM, DIMMER, FIRE, FLOOR_BACK, HEARTH, MANTEL, RACK, STOCKINGS, clockPlace, windowPlace } from "./layout";
 import { around, clamp, css, mix, paint, type Pen } from "./paint";
@@ -25,16 +26,16 @@ export interface Screen {
 
 const screenArea = ({ left, right, top, below }: Screen) => ({ left, right, bottom: -below, top });
 
-/** Everything in the room that never moves, with holes for the window's glass. */
-export function paintInterior(screen: Screen, sharpness: number): Sprite {
+/** Everything in the room that never moves, with holes for the window's glass. It adds each stone of the fireplace to `stones`. */
+export function paintInterior(screen: Screen, sharpness: number, stones: Stone[]): Sprite {
   return paint(screenArea(screen), sharpness, (pen) => {
     drawPlaster(pen, screen);
     drawWallpaper(pen, screen);
     drawFloor(pen, screen);
     drawBeam(pen, screen, sharpness);
     drawWindow(pen, screen, sharpness);
-    drawChimney(pen, screen, sharpness);
-    drawFireplace(pen, sharpness);
+    drawChimney(pen, screen, sharpness, stones);
+    drawFireplace(pen, sharpness, stones);
     drawDetails(pen, screen, sharpness);
     drawClock(pen, screen.top, sharpness);
     drawDimmerPlate(pen, sharpness);
@@ -176,8 +177,8 @@ function drawFrost(pen: Pen, left: number, right: number, bottom: number, top: n
   }
 }
 
-/** One rounded field stone, lit from above and to the left. */
-function drawStone(pen: Pen, x: number, y: number, wide: number, high: number, random: () => number, color = STONES[Math.floor(random() * STONES.length)]!) {
+/** One rounded field stone, lit from above and to the left. Returns its outline. */
+function drawStone(pen: Pen, x: number, y: number, wide: number, high: number, random: () => number, color = STONES[Math.floor(random() * STONES.length)]!): Path2D {
   const points = Array.from({ length: 11 }, (_, i) => {
     const angle = (i / 11) * Math.PI * 2;
     const [c, s] = [Math.cos(angle), Math.sin(angle)];
@@ -187,14 +188,14 @@ function drawStone(pen: Pen, x: number, y: number, wide: number, high: number, r
     return { x: x + (c * square * size * wide) / 1.98, y: y + (s * square * size * high) / 1.98 };
   });
   const between2 = (a: { x: number; y: number }, b: { x: number; y: number }) => [(a.x + b.x) / 2, (a.y + b.y) / 2] as const;
+  const shape = new Path2D();
+  shape.moveTo(...between2(points.at(-1)!, points[0]!));
+  points.forEach((point, i) => shape.quadraticCurveTo(point.x, point.y, ...between2(point, points[(i + 1) % points.length]!)));
+  shape.closePath();
   pen.save();
-  pen.beginPath();
-  pen.moveTo(...between2(points.at(-1)!, points[0]!));
-  points.forEach((point, i) => pen.quadraticCurveTo(point.x, point.y, ...between2(point, points[(i + 1) % points.length]!)));
-  pen.closePath();
   pen.fillStyle = css(color);
-  pen.fill();
-  pen.clip();
+  pen.fill(shape);
+  pen.clip(shape);
   for (let i = 0; i < 9; i++) {
     pen.strokeStyle = css(mix(color, [0xfff0d6, 0x5d5148, 0x9aa3ab, 0xb98f68][i % 4]!, 0.5), between(random, 0.12, 0.34));
     pen.lineWidth = between(random, 0.02, 0.06);
@@ -212,10 +213,11 @@ function drawStone(pen: Pen, x: number, y: number, wide: number, high: number, r
   pen.fillStyle = form;
   pen.fillRect(x - wide, y - high, wide * 2, high * 2);
   pen.restore();
+  return shape;
 }
 
 /** Rows of field stones, all the way up to the beam. */
-function drawChimney(pen: Pen, { top }: Screen, sharpness: number) {
+function drawChimney(pen: Pen, { top }: Screen, sharpness: number, stones: Stone[]) {
   const random = seeded(31);
   const [left, right, high] = [HEARTH.x - HEARTH.width / 2, HEARTH.x + HEARTH.width / 2, top - BEAM];
   shadowed(pen, sharpness, 0.2, 0.06, -0.02, () => {
@@ -226,7 +228,8 @@ function drawChimney(pen: Pen, { top }: Screen, sharpness: number) {
     const row = Math.min(between(random, 0.2, 0.34), high - y);
     for (let x = left - random() * 0.12; x < right - 0.04; ) {
       const wide = Math.min(between(random, 0.24, 0.56), right + 0.05 - x);
-      drawStone(pen, x + wide / 2, y + row / 2 + between(random, -0.015, 0.015), wide - 0.022, Math.max(row, 0.1) - 0.02, random);
+      const place = { x: x + wide / 2, y: y + row / 2 + between(random, -0.015, 0.015), wide: wide - 0.022, high: Math.max(row, 0.1) - 0.02 };
+      stones.push({ ...place, shape: drawStone(pen, place.x, place.y, place.wide, place.high, random), isInFront: false });
       x += wide;
     }
     y += row;
@@ -234,8 +237,11 @@ function drawChimney(pen: Pen, { top }: Screen, sharpness: number) {
 }
 
 /** The opening and its arch, the hearth, and the mantel with its hooks. */
-function drawFireplace(pen: Pen, sharpness: number) {
+function drawFireplace(pen: Pen, sharpness: number, stones: Stone[]) {
   const random = seeded(37);
+  const lay = (x: number, y: number, wide: number, high: number, color?: number) => {
+    stones.push({ x, y, wide, high, shape: drawStone(pen, x, y, wide, high, random, color), isInFront: true });
+  };
   const { x, bottom, width, height } = FIRE;
   const [left, right, top] = [x - width / 2, x + width / 2, bottom + height];
   pen.fillStyle = "#6f6257";
@@ -243,33 +249,13 @@ function drawFireplace(pen: Pen, sharpness: number) {
   const arch = 9;
   for (let i = 0; i < arch; i++) {
     const wide = (width + 0.26) / arch;
-    drawStone(pen, left - 0.13 + (i + 0.5) * wide, top + 0.12, wide - 0.012, i === 4 ? 0.29 : 0.24, random, STONES[(i * 3) % 4]!);
+    lay(left - 0.13 + (i + 0.5) * wide, top + 0.12, wide - 0.012, i === 4 ? 0.29 : 0.24, STONES[(i * 3) % 4]!);
   }
   for (const side of [left - 0.07, right + 0.07]) {
-    for (let y = bottom; y < top - 0.05; y += 0.24) drawStone(pen, side, y + 0.12, 0.16, 0.225, random);
+    for (let y = bottom; y < top - 0.05; y += 0.24) lay(side, y + 0.12, 0.16, 0.225);
   }
 
-  // The firebox: sooty bricks, darker towards the top.
-  pen.save();
-  pen.beginPath();
-  pen.rect(left, bottom, width, height);
-  pen.clip();
-  pen.fillStyle = "#1d1210";
-  pen.fillRect(left, bottom, width, height);
-  for (let row = 0; row * 0.105 < height; row++) {
-    for (let bx = left - (row % 2) * 0.12; bx < right; bx += 0.24) {
-      pen.fillStyle = css(mix(0x6b3a2a, 0x3b211b, random()), clamp(0.95 - (row * 0.105) / height));
-      pen.fillRect(bx + 0.008, bottom + row * 0.105 + 0.008, 0.224, 0.09);
-    }
-  }
-  const soot = pen.createLinearGradient(left, 0, right, 0);
-  soot.addColorStop(0, css(0x0c0706, 0.85));
-  soot.addColorStop(0.25, css(0x0c0706, 0.1));
-  soot.addColorStop(0.75, css(0x0c0706, 0.1));
-  soot.addColorStop(1, css(0x0c0706, 0.85));
-  pen.fillStyle = soot;
-  pen.fillRect(left, bottom, width, height);
-  pen.restore();
+  drawFirebox(pen, random);
 
   // The hearth: a raised step of flat stones.
   const [from, wide, low] = [HEARTH.x - HEARTH.width / 2 - 0.1, HEARTH.width + 0.25, FLOOR_BACK - 0.06];
@@ -279,7 +265,7 @@ function drawFireplace(pen: Pen, sharpness: number) {
   });
   for (let sx = from; sx < from + wide - 0.05; ) {
     const size = Math.min(between(random, 0.4, 0.7), from + wide - sx);
-    drawStone(pen, sx + size / 2, low + 0.12, size - 0.02, 0.23, random);
+    lay(sx + size / 2, low + 0.12, size - 0.02, 0.23);
     sx += size;
   }
   const slab = pen.createLinearGradient(0, HEARTH.top, 0, HEARTH.top - 0.16);
