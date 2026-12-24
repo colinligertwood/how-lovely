@@ -224,7 +224,7 @@ canvas.addEventListener("pointerdown", (event) => {
   if (room.dimmer.grab(id, point) || room.grab(id, point) || radio.grab(id, point)) return;
   const lift = event.pointerType === "touch" ? TOUCH_LIFT : MOUSE_LIFT;
   if (sim.grab(id, point, lift) || hearth.grab(id, point, lift)) return camera.carry(id, at, lift);
-  if (cat.grab(id, point)) return;
+  if (view.globe.touch(point) || cat.grab(id, point)) return;
   pointer.down = { at, when: event.timeStamp };
   camera.grab(id, at);
 });
