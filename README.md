@@ -1,6 +1,6 @@
 # How Lovely
 
-![A decorated Christmas tree with coloured lights in front of a curtained picture window at night. To its left, stockings hang by a stone fireplace, and a ginger cat sleeps on a green armchair under a lamp.](docs/screenshot.jpg)
+![A decorated Christmas tree with coloured lights in front of a curtained picture window at night, where Santa's sleigh is passing the moon. To its left, stockings hang by a stone fireplace with a basket of logs, and a ginger cat sleeps on a green armchair under a lamp.](docs/screenshot.jpg)
 
 A quiet game about decorating a Christmas tree just the way you like it. It opens on a finished tree, and at the first touch everything falls off. Pick the ornaments up from the floor and hang them wherever you please. The tree has a sense of humour: now and then a bauble lets go, or hops to another limb. It's never quite finished. The presents under it can be moved, stacked, and shaken, but not opened.
 
