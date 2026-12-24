@@ -219,6 +219,7 @@ canvas.addEventListener("pointerdown", (event) => {
   if (room.dimmer.grab(id, point) || room.grab(id, point) || radio.grab(id, point)) return;
   const lift = event.pointerType === "touch" ? TOUCH_LIFT : MOUSE_LIFT;
   if (sim.grab(id, point, lift) || hearth.grab(id, point, lift)) return camera.carry(id, at, lift);
+  if (cat.grab(id, point)) return;
   pointer.down = { at, when: event.timeStamp };
   camera.grab(id, at);
 });
@@ -236,6 +237,7 @@ canvas.addEventListener("pointermove", (event) => {
   sounds.knob(radio.move(id, point));
   sim.move(id, point);
   hearth.move(id, point);
+  cat.move(id, point);
 });
 for (const type of ["pointerup", "pointercancel"] as const) {
   canvas.addEventListener(type, ({ pointerId: id, timeStamp }) => {
@@ -249,6 +251,7 @@ for (const type of ["pointerup", "pointercancel"] as const) {
     sounds.dimmer(room.dimmer.release(id));
     sim.release(id);
     hearth.release(id);
+    cat.release(id);
     sounds.knob(radio.release(id));
     try {
       localStorage.setItem(VOLUME_KEY, String(radio.volume));

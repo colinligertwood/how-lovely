@@ -121,6 +121,12 @@ export const FLOOR_LAMP = { x: -6.2, y: 3.95 };
 export const ARMCHAIR = { x: -5.8, y: 0.5, size: 1.22 };
 /** The cat, on the seat of the armchair, to the same size. */
 export const CAT = { x: ARMCHAIR.x + 0.14 * ARMCHAIR.size, y: ARMCHAIR.y + 0.6 * ARMCHAIR.size };
+/** Whether a point is on the cat, or close enough to stroke it. */
+export function isOnCat({ x, y }: { x: number; y: number }): boolean {
+  const { size } = ARMCHAIR;
+  return Math.hypot((x - CAT.x - 0.03 * size) / 0.38, (y - CAT.y - 0.18 * size) / 0.27) < size;
+}
+
 /** What's on the floor and the hearth, each with its middle and the height of its foot up the screen. */
 export const RUG = { x: -4.45, y: 0.55, half: 1.85 };
 export const KNITTING = { x: -6.2, y: 0.12 };

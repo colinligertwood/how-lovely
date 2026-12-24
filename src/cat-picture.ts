@@ -145,13 +145,17 @@ export class CatPicture {
     this.shape.addChild(this.body, this.head, this.tail);
   }
 
-  draw({ head, fright, look, height, breath, ears, eyes }: Cat, x: number, y: number) {
+  draw({ head, fright, look, height, breath, ears, ear: turned, eyes }: Cat, x: number, y: number) {
     this.shape.position.set(x, y + height);
     this.body.scale.set(1 - 0.12 * fright, 1 + 0.03 * breath * (1 - head) + 0.35 * fright);
     this.head.position.set(0.2 - 0.04 * head, 0.14 + 0.01 * breath * (1 - head) + 0.15 * head + 0.08 * fright);
     this.head.rotation = -0.22 * (1 - head) - 0.12 * look * head;
     this.ears.forEach((ear, i) => {
-      ear.rotation = 0.5 * ears * (i === 0 ? 1 : -0.6);
+      const side = i === 0 ? -1 : 1;
+      const turn = Math.max(turned * side, 0);
+      // A turned ear leans out, and is seen from its side.
+      ear.rotation = 0.5 * ears * (i === 0 ? 1 : -0.6) - 0.55 * turn * side;
+      ear.scale.x = 1 - 0.35 * turn;
       ear.scale.y = 1 + 0.25 * fright;
     });
     this.shut.visible = eyes < 0.15;
