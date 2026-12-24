@@ -68,6 +68,42 @@ test("the cat purrs for a few seconds once it settles, unless it's woken again",
   expect(cat.purr).toBe(0);
 });
 
+describe("petting the cat", () => {
+  const back = { x: CAT.x - 0.1, y: CAT.y + 0.2 };
+
+  test("turns the ear nearer the hand, and it purrs in its sleep", () => {
+    const cat = new Cat();
+    expect(cat.grab(1, back)).toBe(true);
+    wait(cat, 3);
+    expect(cat.ear).toBeLessThan(-0.9);
+    expect(cat.purr).toBeGreaterThan(0.9);
+    expect(cat.head).toBe(0);
+    cat.release(1);
+    wait(cat, 3);
+    expect(cat.ear).toBeCloseTo(0);
+    expect(cat.purr).toBeGreaterThan(0.9);
+    wait(cat, 6);
+    expect(cat.purr).toBe(0);
+  });
+
+  test("needs a hand on it", () => {
+    const cat = new Cat();
+    expect(cat.grab(1, { x: CAT.x + 1, y: CAT.y })).toBe(false);
+    wait(cat, 1);
+    expect(cat.purr).toBe(0);
+  });
+
+  test("sends it back to sleep sooner", () => {
+    const cat = new Cat();
+    cat.wake();
+    wait(cat, 1);
+    cat.grab(1, back);
+    wait(cat, 5);
+    expect(cat.head).toBeLessThan(0.1);
+    expect(cat.purr).toBeGreaterThan(0.9);
+  });
+});
+
 test("what misses the presents is heard where it lands on the floor", () => {
   const sim = new Sim(seeded(1));
   sim.fit(LEFT, RIGHT, 6.6);

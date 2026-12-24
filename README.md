@@ -32,7 +32,7 @@ TypeScript, with [PixiJS](https://pixijs.com) for drawing and [Planck](https://p
 - `src/wind.ts`: the wind outside, with its gusts.
 - `src/sleigh.ts`: when Santa's sleigh crosses the sky.
 - `src/hearth.ts`: the fire, which can be poked and fed, and the basket of logs beside it.
-- `src/cat.ts`: the cat on the armchair, which hears what lands on the floor.
+- `src/cat.ts`: the cat on the armchair, which hears what lands on the floor, and likes to be petted.
 - `src/camera.ts`: which part of the room is on screen, and how it slides.
 - `src/banner.ts`: the ribbon that starts the game.
 - `src/reward.ts`: what a finished tree is given: gilded words over a garland, with bells and sparkles.
@@ -129,6 +129,8 @@ On a screen that shows only part of the room, it slides to the tree when that's 
 ### The cat
 
 The cat on the armchair sleeps. The simulation's `hit` and `thud` events say where on the floor something landed, and `Cat` in `src/cat.ts` hears them, softer from further away. A soft one turns its ears. A louder one makes it look up at where it fell, and a crash makes it jump. Then it nods off again, and purrs for a few seconds as it settles. When the fire spits out an ornament, it gives the player a long look.
+
+A touch or a stroke pets the cat. It turns the ear nearer the hand, and purrs until a few seconds after the hand is gone. Petting doesn't wake it, and if it's awake, sends it back to sleep sooner.
 
 ### The picture
 
