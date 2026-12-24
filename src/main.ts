@@ -1,9 +1,8 @@
 import { Application } from "pixi.js";
 import { Camera } from "./camera";
 import { Cat } from "./cat";
-import type { Turn } from "./knob";
 import { Lights } from "./lights";
-import { Radio, USUAL_VOLUME } from "./radio";
+import { Radio, STATIONS, USUAL_VOLUME } from "./radio";
 import { Room } from "./room";
 import { Sim, STEP } from "./sim";
 import { Sounds } from "./sound";
@@ -17,6 +16,7 @@ const SETTLE_SECONDS = 3;
 const SOUND_SECONDS = 0.6;
 
 const VOLUME_KEY = "how-lovely-volume";
+const STATION_KEY = "how-lovely-station";
 
 /** Fills the screen, and is what the picture is fitted to. The canvas inside it never changes its size. */
 const frame = document.querySelector<HTMLElement>("#screen")!;
@@ -39,7 +39,7 @@ const sim = new Sim();
 const lights = new Lights(sim.limbs);
 const now = new Date();
 const room = new Room(now.getHours() + now.getMinutes() / 60);
-const radio = new Radio(savedVolume());
+const radio = new Radio(savedVolume(), savedStation());
 const cat = new Cat();
 const camera = new Camera();
 const view = new View(app, sim, lights, room, radio, cat, camera, matchMedia("(pointer: coarse)").matches ? "Touch to start" : "Click to start", edge);
@@ -48,7 +48,7 @@ sim.dress();
 for (let i = 0; i < SETTLE_SECONDS / STEP; i++) sim.step();
 sim.takeEvents();
 const sounds = new Sounds();
-sounds.setMusic(radio.volume);
+sounds.listen(radio);
 /** Says what's painted, for a screen reader. */
 const caption = document.querySelector<HTMLElement>("#caption")!;
 
@@ -62,9 +62,14 @@ function savedVolume(): number {
   }
 }
 
-function turned(turn: Turn) {
-  sounds.setMusic(radio.volume);
-  sounds.knob(turn);
+/** What the radio was left tuned to. */
+function savedStation() {
+  try {
+    const saved = localStorage.getItem(STATION_KEY);
+    return STATIONS.find((song) => song === saved);
+  } catch {
+    return undefined;
+  }
 }
 
 app.canvas.classList.add("shown");
@@ -98,6 +103,8 @@ app.ticker.add((ticker) => {
   }
   lights.step(seconds);
   cat.step(seconds);
+  radio.step(seconds);
+  sounds.listen(radio);
   // The clock keeps the real time, even after the page has been hidden.
   const nowAt = Date.now();
   room.step((nowAt - clockAt) / 1000);
@@ -151,7 +158,7 @@ canvas.addEventListener("pointermove", (event) => {
   const point = camera.toWorld(at);
   if (room.move(id, point)) sounds.tick();
   sounds.dimmer(room.dimmer.move(id, point));
-  turned(radio.move(id, point));
+  sounds.knob(radio.move(id, point));
   sim.move(id, point);
 });
 for (const type of ["pointerup", "pointercancel"] as const) {
@@ -163,11 +170,12 @@ for (const type of ["pointerup", "pointercancel"] as const) {
     room.release(id);
     sounds.dimmer(room.dimmer.release(id));
     sim.release(id);
-    turned(radio.release(id));
+    sounds.knob(radio.release(id));
     try {
       localStorage.setItem(VOLUME_KEY, String(radio.volume));
+      localStorage.setItem(STATION_KEY, radio.song);
     } catch {
-      // The radio starts at its usual volume next time.
+      // The radio starts on its first station, at its usual volume, next time.
     }
   });
 }

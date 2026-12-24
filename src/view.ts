@@ -7,7 +7,7 @@ import { CatPicture } from "./cat-picture";
 import { daylight, inTheSky, type Rgb } from "./daylight";
 import { paintCandleFlame } from "./details";
 import { Fire } from "./fire";
-import { DIAL, KNOB, paintDial, paintFurniture, paintKnob, paintLampLight } from "./furniture";
+import { DIAL, KNOB, onDial, paintDial, paintFurniture, paintKnob, paintLampLight, paintNeedle } from "./furniture";
 import {
   paintCover,
   paintDayMark,
@@ -75,6 +75,7 @@ export class View {
     candles: new Container(),
     cat: new Container(),
     dial: new Container(),
+    needle: new Container(),
     knob: new Container(),
     lampLight: new Container(),
     dimmer: new Container(),
@@ -241,6 +242,7 @@ export class View {
     layers.cat.addChild(this.catPicture.shape);
     layers.dial.addChild(paintDial(sharpness));
     layers.dial.position.set(RADIO.x + DIAL.x, RADIO.y + DIAL.y);
+    layers.needle.addChild(paintNeedle(sharpness));
     layers.knob.addChild(paintKnob(sharpness));
     layers.knob.position.set(RADIO.x + KNOB.x, RADIO.y + KNOB.y);
     layers.lampLight.addChild(paintLampLight(sharpness));
@@ -388,7 +390,7 @@ export class View {
   /** Turns the clock's hands, and moves the sun or the moon across the window. */
   private tellTime() {
     const { hours, lamp } = this.room;
-    const { sun, moon, sunMark, moonMark, hourHand, minuteHand, dimmer, lampLight, dial, knob } = this.layers;
+    const { sun, moon, sunMark, moonMark, hourHand, minuteHand, dimmer, lampLight, dial, needle, knob } = this.layers;
     hourHand.rotation = (-hours * Math.PI) / 6;
     minuteHand.rotation = -hours * Math.PI * 2;
     const { body, across } = inTheSky(hours);
@@ -401,6 +403,7 @@ export class View {
     dimmer.rotation = (0.5 - this.room.dimmer.level) * SWEEP;
     lampLight.alpha = lamp;
     dial.alpha = this.radio.volume > 0 ? 1 : 0;
+    needle.position.set(RADIO.x + DIAL.x + onDial(this.radio.needle), RADIO.y + DIAL.y);
     knob.rotation = (0.5 - this.radio.volume) * SWEEP;
   }
 

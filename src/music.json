@@ -1,4 +1,22 @@
 {
-  "start": 0.5,
-  "seconds": 240
+  "o-tannenbaum": {
+    "start": 0.5,
+    "seconds": 240
+  },
+  "deck-the-halls": {
+    "start": 0.5,
+    "seconds": 230.4
+  },
+  "jingle-bells": {
+    "start": 0.5,
+    "seconds": 257.1433333333333
+  },
+  "we-wish-you": {
+    "start": 0.5,
+    "seconds": 240
+  },
+  "silent-night": {
+    "start": 0.5,
+    "seconds": 274.2866666666667
+  }
 }

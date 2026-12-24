@@ -2,6 +2,7 @@ import type { Sprite } from "pixi.js";
 import type { Screen } from "./interior";
 import { ARMCHAIR, FLOOR_LAMP, FOOTSTOOL, KNITTING, RACK, RADIO, RUG, SCUTTLE, SLIPPERS, STOCKINGS } from "./layout";
 import { around, css, mix, paint, type Pen } from "./paint";
+import { STATIONS } from "./radio";
 import { between, seeded } from "./random";
 import { drawBead, drawBoard, drawForm, drawKnit, drawLine, drawOval, drawTurned, inside, shadowed } from "./strokes";
 import { drawBow, drawHolly } from "./trimmings";
@@ -181,7 +182,20 @@ export function paintKnob(sharpness: number): Sprite {
   });
 }
 
-/** The dial, lit from behind. */
+/** How far a place on the dial is from its middle, where 0 is the first station, 1 is the second, and so on. */
+export function onDial(needle: number): number {
+  return (needle / (STATIONS.length - 1) - 0.5) * DIAL.width * 0.76;
+}
+
+/** The needle that shows what the radio is tuned to. */
+export function paintNeedle(sharpness: number): Sprite {
+  return paint(around(DIAL.height / 2), sharpness, (pen) => {
+    pen.fillStyle = css(0xc2202a);
+    pen.fillRect(-0.003, -DIAL.height / 2, 0.006, DIAL.height);
+  });
+}
+
+/** The dial, lit from behind, with a mark for each station. */
 export function paintDial(sharpness: number): Sprite {
   const { width, height } = DIAL;
   return paint({ left: -width / 2, right: width / 2, bottom: -height / 2, top: height / 2 }, sharpness, (pen) => {
@@ -196,9 +210,7 @@ export function paintDial(sharpness: number): Sprite {
       drawLine(pen, `M${x} .012 L${x} ${i % 5 ? 0.024 : 0.036}`, 0x5a2c0c, 0.003);
     }
     drawLine(pen, `M${-width / 2 + 0.01} .008 L${width / 2 - 0.01} .008`, 0x5a2c0c, 0.003);
-    for (let i = 0; i < 4; i++) drawOval(pen, 0x6a3a12, -0.07 + i * 0.047, -0.02, 0.011, 0.007);
-    pen.fillStyle = css(0xc2202a);
-    pen.fillRect(0.035, -height / 2, 0.006, height);
+    STATIONS.forEach((_, station) => drawOval(pen, 0x6a3a12, onDial(station), -0.02, 0.011, 0.007));
   });
 }
 

@@ -1,14 +1,16 @@
 import { crackling } from "./crackle";
 import type { Turn } from "./knob";
 import type { Inside, Kind } from "./layout";
-import loop from "./music.json";
-import { USUAL_VOLUME } from "./radio";
+import loops from "./music.json";
+import { type Radio, type Song, USUAL_VOLUME } from "./radio";
 import type { SimEvent } from "./sim";
 
 /** With the radio at its usual volume. */
 const MUSIC_VOLUME = 0.5;
 const EFFECTS_VOLUME = 0.45;
 const FIRE_VOLUME = 0.12;
+/** Between two stations, with the radio at its usual volume. */
+const STATIC_VOLUME = 0.035;
 /** In hertz. Nobody hears a sound that's higher. */
 const HIGHEST_PITCH = 18000;
 
@@ -16,15 +18,23 @@ const HIGHEST_PITCH = 18000;
 const LASTS: Partial<Record<Inside, number>> = { moo: 1.3, quack: 0.35, boing: 0.45, slosh: 0.3, squeak: 0.2 };
 
 /**
- * The music and the fire, which play all the time, and a sound for each thing that happens, made
+ * The radio and the fire, which play all the time, and a sound for each thing that happens, made
  * from oscillators. Browsers keep them all silent until the first touch or click.
  */
 export class Sounds {
   private readonly context = new AudioContext();
   private readonly out = this.context.createGain();
   private readonly music = this.context.createGain();
-  private musicVolume = 0;
+  private readonly betweenStations = this.context.createGain();
   private readonly hiss = this.makeHiss();
+  /** What the radio is tuned to, and its recording once it's playing. */
+  private song: Song | null = null;
+  private player: AudioBufferSourceNode | null = null;
+  private isLoading = false;
+  /** What each volume was last set to. */
+  private readonly settings = new Map<AudioParam, number>();
+  /** Stops the loading of a song that the radio has been tuned away from. */
+  private loading = new AbortController();
   private readonly busyUntil = new Map<Inside, number>();
 
   constructor() {
@@ -32,7 +42,7 @@ export class Sounds {
     this.out.connect(this.context.createDynamicsCompressor()).connect(this.context.destination);
     this.music.gain.value = 0;
     this.music.connect(this.context.destination);
-    void this.startMusic();
+    this.startStatic();
     this.startFire();
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) void this.context.suspend();
@@ -50,11 +60,21 @@ export class Sounds {
     if (this.context.state !== "running") void this.context.resume();
   }
 
-  /** Sets how loud the music is, from 0 to 1, which sounds like even steps. */
-  setMusic(volume: number) {
-    if (volume === this.musicVolume) return;
-    this.musicVolume = volume;
-    this.music.gain.setTargetAtTime(MUSIC_VOLUME * (volume / USUAL_VOLUME) ** 2, this.context.currentTime, 0.05);
+  /** Plays what the radio is tuned to, as loud and as clear as it comes in. Call it often. */
+  listen({ song, reception, volume }: Radio) {
+    // The needle has to be well inside a station before it's worth loading.
+    if (song !== this.song && (reception > 0.5 || this.song === null)) void this.tune(song);
+    const loudness = (volume / USUAL_VOLUME) ** 2;
+    const clear = song === this.song ? reception : 0;
+    this.glide(this.music.gain, MUSIC_VOLUME * loudness * clear ** 2);
+    this.glide(this.betweenStations.gain, STATIC_VOLUME * loudness * (this.isLoading ? 1 : 1 - clear));
+  }
+
+  /** Moves a volume smoothly to a new setting. */
+  private glide(gain: AudioParam, to: number) {
+    if (this.settings.get(gain) === to) return;
+    this.settings.set(gain, to);
+    gain.setTargetAtTime(to, this.context.currentTime, 0.05);
   }
 
   /** The radio's knob. The set crackles as it's switched on. */
@@ -65,21 +85,51 @@ export class Sounds {
     for (let i = 0; i < 6; i++) this.noise(2400, 0.02, 0.05 + Math.random() * 0.08, 0.1 + Math.random() * 0.6);
   }
 
-  /** Loops the recording. Its clock stands still until the sound is unlocked. */
-  private async startMusic() {
-    const response = await fetch("./music.m4a");
-    if (!response.ok) throw new Error(`The music didn't load: ${response.status}`);
-    const music = this.context.createBufferSource();
-    music.buffer = await this.context.decodeAudioData(await response.arrayBuffer());
-    smoothJoin(music.buffer);
-    music.loop = true;
-    music.loopStart = loop.start;
-    music.loopEnd = loop.start + loop.seconds;
-    music.connect(this.music);
-    music.start(0, loop.start);
+  /** Loads a song and loops it from its beginning. Its clock stands still until the sound is unlocked. */
+  private async tune(song: Song) {
+    this.loading.abort();
+    this.player?.stop();
+    this.player?.disconnect();
+    this.player = null;
+    this.song = song;
+    this.isLoading = true;
+    const { signal } = (this.loading = new AbortController());
+    try {
+      const response = await fetch(`./music/${song}.m4a`, { signal });
+      if (!response.ok) throw new Error(`${song} didn't load: ${response.status}`);
+      const buffer = await this.context.decodeAudioData(await response.arrayBuffer());
+      if (signal.aborted) return;
+      const { start, seconds } = loops[song];
+      smoothJoin(buffer, start, seconds);
+      this.player = this.context.createBufferSource();
+      this.player.buffer = buffer;
+      this.player.loop = true;
+      this.player.loopStart = start;
+      this.player.loopEnd = start + seconds;
+      this.player.connect(this.music);
+      this.player.start(0, start);
+    } catch (error) {
+      if (!signal.aborted) console.error(error);
+    } finally {
+      if (!signal.aborted) this.isLoading = false;
+    }
   }
 
-  /** Loops the fire's crackling, which the radio's knob doesn't change. */
+  /** Loops the hiss that's heard between stations. */
+  private startStatic() {
+    const noise = this.context.createBufferSource();
+    noise.buffer = this.hiss;
+    noise.loop = true;
+    const filter = this.context.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 1400;
+    filter.Q.value = 0.5;
+    this.betweenStations.gain.value = 0;
+    noise.connect(filter).connect(this.betweenStations).connect(this.context.destination);
+    noise.start();
+  }
+
+  /** Loops the fire's crackling, which the radio doesn't change. */
   private startFire() {
     const { context } = this;
     const samples = crackling(context.sampleRate);
@@ -357,9 +407,9 @@ export class Sounds {
  * Fades the end of the loop into the same moment one repeat earlier, just before the loop
  * starts, so that playing on from the start continues the same wave.
  */
-function smoothJoin(buffer: Pick<AudioBuffer, "sampleRate" | "numberOfChannels" | "getChannelData">) {
-  const length = Math.round(loop.seconds * buffer.sampleRate);
-  const end = Math.round((loop.start + loop.seconds) * buffer.sampleRate);
+function smoothJoin(buffer: AudioBuffer, start: number, seconds: number) {
+  const length = Math.round(seconds * buffer.sampleRate);
+  const end = Math.round((start + seconds) * buffer.sampleRate);
   const fade = Math.round(0.05 * buffer.sampleRate);
   for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
     const samples = buffer.getChannelData(channel);

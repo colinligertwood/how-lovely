@@ -1,18 +1,24 @@
 /**
- * Records the music in score.mjs as public/music.m4a. Runs on a Mac with GarageBand,
- * whose brass sounds it plays; the organ and the glockenspiel are made here.
+ * Records a song: `node music/record.mjs silent-night` plays music/silent-night.mjs, and writes
+ * public/music/silent-night.m4a and its place in src/music.json. With --preview, it writes only
+ * preview/silent-night.m4a, which plays once from silence, to listen to. Runs on a Mac with
+ * GarageBand, whose brass sounds it plays; the glockenspiel is made here.
  *
- * The music repeats exactly after a whole number of samples, and whatever is still sounding at
- * the end carries on over the beginning. The file holds one repeat and a little more on either
- * side, so a player can loop between any two moments that are one repeat apart.
+ * In the game, the music repeats exactly after a whole number of samples, and whatever is still
+ * sounding at the end carries on over the beginning. The file holds one repeat and a little more
+ * on either side, so a player can loop between any two moments that are one repeat apart.
  * src/music.json says which to use.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { score } from "./score.mjs";
+
+const [song, option] = process.argv.slice(2);
+if (!song) throw new Error("Which song? For example: node music/record.mjs silent-night");
+const preview = option === "--preview";
+const { score } = await import(`./${song}.mjs`);
 
 const RATE = 44100;
 const MARGIN_SECONDS = 0.5;
@@ -24,7 +30,6 @@ const SOUNDS = "/Library/Application Support/GarageBand/Instrument Library/Sampl
 const BRASS = {
   trumpet: { folder: "Trumpets/Trumpets_nA_sus_mf", gain: 0.8, pan: -0.3, tone: 2100 },
   trumpet2: { folder: "Trumpets/Trumpets_nA_sus_mf", gain: 0.8, pan: 0.35, tone: 1700 },
-  horn: { folder: "Horn Solo/French Horn-L_oV_nA_sus_mf", gain: 0.95, pan: 0.2, tone: 1500 },
   trombone: { folder: "Trombones/Trombones_nA_sus_mf", gain: 0.9, pan: -0.15, tone: 1300 },
   tuba: { folder: "Tuba Solo/Tuba-L_nA_sus_mf", gain: 0.95, pan: 0.05, tone: 900 },
 };
@@ -65,8 +70,20 @@ function readWav(path) {
   throw new Error(`${path} has no sound in it`);
 }
 
-/** The recorded notes of an instrument, levelled, each starting where its sound does. */
-function loadBrass({ folder }) {
+/** Makes a filter that takes the brightness out of a sound, one sample at a time. */
+function mellower(tone) {
+  const openness = 1 - Math.exp((-2 * Math.PI * tone) / RATE);
+  let once = 0;
+  let twice = 0;
+  return (value) => {
+    once += openness * (value - once);
+    twice += openness * (once - twice);
+    return twice * 0.85 + value * 0.15;
+  };
+}
+
+/** The recorded notes of an instrument, equally loud once they're mellowed, each starting where its sound does. */
+function loadBrass({ folder, tone }) {
   return readdirSync(join(SOUNDS, folder))
     .filter((name) => name.endsWith(".wav"))
     .map((name) => {
@@ -77,9 +94,13 @@ function loadBrass({ folder }) {
       const start = Math.max(0, sound.findIndex((value) => Math.abs(value) > peak * 0.06) - 200);
       const from = start + RATE * 0.1;
       const to = Math.min(sound.length, start + RATE * 0.6);
+      const mellow = mellower(tone);
       let power = 0;
-      for (let i = Math.floor(from); i < to; i++) power += sound[i] ** 2;
-      const level = 0.12 / Math.sqrt(power / (to - from));
+      for (let i = start; i < to; i++) {
+        const value = mellow(sound[i]);
+        if (i >= from) power += value ** 2;
+      }
+      const level = 0.1 / Math.sqrt(power / (to - from));
       return { note: NAMES.indexOf(letter) + 12 * (Number(octave) + 1), sound, start, level };
     });
 }
@@ -87,12 +108,14 @@ function loadBrass({ folder }) {
 /** One repeat, in samples. A multiple of 147 is also a whole number of samples at 48,000 a second. */
 const LENGTH = Math.round((score.beats * 60 * RATE) / score.beatsPerMinute / 147) * 147;
 const SECONDS_A_BEAT = LENGTH / RATE / score.beats;
+/** The whole mix, in samples. Something to listen to starts from silence, so its end has room to die away. */
+const MIX_LENGTH = preview ? LENGTH + 4 * RATE : LENGTH;
 
 const hertz = (note) => 440 * 2 ** ((note - 69) / 12);
 
 /** Adds to one moment of the mix. Past the end is the beginning again. */
 function put(mix, index, value, pan) {
-  const at = ((index % LENGTH) + LENGTH) % LENGTH;
+  const at = ((index % MIX_LENGTH) + MIX_LENGTH) % MIX_LENGTH;
   mix.left[at] += value * Math.cos(((pan + 1) * Math.PI) / 4);
   mix.right[at] += value * Math.sin(((pan + 1) * Math.PI) / 4);
 }
@@ -104,9 +127,9 @@ function playBrass(mix, { sounds, gain, pan, tone }, note, start, seconds, volum
   const release = 0.24 * RATE;
   const held = seconds * RATE;
   const attack = Math.min(0.07, seconds * 0.3) * RATE;
-  const openness = 1 - Math.exp((-2 * Math.PI * tone) / RATE);
-  let once = 0;
-  let twice = 0;
+  const mellow = mellower(tone);
+  // A long note eases off as the player's breath runs out.
+  const easing = 0.35 * Math.min(seconds / 2, 1);
   for (let i = 0; i < held + release; i++) {
     const at = nearest.start + i * speed;
     const whole = Math.floor(at);
@@ -114,47 +137,10 @@ function playBrass(mix, { sounds, gain, pan, tone }, note, start, seconds, volum
     const value = nearest.sound[whole] + (nearest.sound[whole + 1] - nearest.sound[whole]) * (at - whole);
     const fade = i < held ? 1 : 0.5 + 0.5 * Math.cos((Math.PI * (i - held)) / release);
     const rise = i < attack ? 0.5 - 0.5 * Math.cos((Math.PI * i) / attack) : 1;
-    once += openness * (value - once);
-    twice += openness * (once - twice);
-    const mellow = twice * 0.85 + value * 0.15;
-    put(mix, first + i, mellow * nearest.level * gain * volume * rise * fade, pan);
+    const ease = 1 - easing * Math.min(i / held, 1);
+    put(mix, first + i, mellow(value) * nearest.level * gain * volume * rise * ease * fade, pan);
   }
 }
-
-/** Organ pipes: a rank at each pitch, a little out of tune with one another. */
-function playOrgan(mix, ranks, note, start, seconds, volume) {
-  const first = Math.round(start * RATE);
-  const held = seconds * RATE;
-  const release = 0.12 * RATE;
-  for (const [multiple, level, wave] of ranks) {
-    const pitch = hertz(note) * multiple * (1 + (random() - 0.5) * 0.0016);
-    if (pitch > 9000) continue;
-    const pan = (random() - 0.5) * 0.9;
-    const phase = random();
-    const attack = (0.03 + 12 / pitch) * RATE;
-    for (let i = 0; i < held + release; i++) {
-      const at = (phase + (pitch * i) / RATE) % 1 * WAVE_SIZE;
-      const whole = Math.floor(at);
-      const value = wave[whole] + (wave[whole + 1] - wave[whole]) * (at - whole);
-      const rise = i < attack ? 0.5 - 0.5 * Math.cos((Math.PI * i) / attack) : 1;
-      const fade = i < held ? 1 : 0.5 + 0.5 * Math.cos((Math.PI * (i - held)) / release);
-      put(mix, first + i, value * level * volume * rise * fade * 0.055, pan);
-    }
-  }
-}
-
-/** One cycle of a sound made of these harmonics, with its first sample again at the end. */
-const WAVE_SIZE = 4096;
-function cycle(...harmonics) {
-  return Float64Array.from({ length: WAVE_SIZE + 1 }, (_, i) =>
-    harmonics.reduce((sum, level, h) => sum + level * Math.sin((2 * Math.PI * (h + 1) * i) / WAVE_SIZE), 0),
-  );
-}
-
-const PRINCIPAL = cycle(1, 0.45, 0.2, 0.1, 0.05);
-const FLUTE = cycle(1, 0.08, 0.05);
-const MANUAL = [[1, 1, PRINCIPAL], [1.0015, 0.6, FLUTE], [2, 0.5, PRINCIPAL], [3, 0.12, FLUTE], [4, 0.22, FLUTE]];
-const PEDAL = [[0.5, 1.1, FLUTE], [1, 1, PRINCIPAL], [2, 0.3, FLUTE]];
 
 /** A struck metal bar: a bright tap over a long pure note. */
 function playGlockenspiel(mix, note, start, volume) {
@@ -280,7 +266,7 @@ function wav({ left, right }) {
 
 if (!existsSync(SOUNDS)) throw new Error("GarageBand's sounds aren't on this Mac");
 
-const mix = { left: new Float32Array(LENGTH), right: new Float32Array(LENGTH) };
+const mix = { left: new Float32Array(MIX_LENGTH), right: new Float32Array(MIX_LENGTH) };
 const brass = Object.fromEntries(
   Object.entries(BRASS).map(([name, plan]) => [name, { ...plan, sounds: loadBrass(plan) }]),
 );
@@ -290,8 +276,6 @@ for (const { instrument, note, start, beats, gain } of score.notes) {
   const from = start * SECONDS_A_BEAT + human;
   const seconds = beats * SECONDS_A_BEAT * 0.95;
   if (instrument in BRASS) playBrass(mix, brass[instrument], note, from, seconds, gain);
-  else if (instrument === "organ") playOrgan(mix, MANUAL, note, from, seconds, gain);
-  else if (instrument === "pedal") playOrgan(mix, PEDAL, note, from, seconds, gain);
   else playGlockenspiel(mix, note, from, gain);
 }
 
@@ -309,16 +293,23 @@ if (peak * volume > 0.95) throw new Error("The loudest moment doesn't fit");
 
 const margin = Math.round(MARGIN_SECONDS * RATE);
 const [left, right] = sides.map((side) =>
-  Float32Array.from({ length: LENGTH + 2 * margin }, (_, i) => side[(i - margin + LENGTH) % LENGTH] * volume),
+  preview
+    ? side.map((value) => value * volume)
+    : Float32Array.from({ length: LENGTH + 2 * margin }, (_, i) => side[(i - margin + LENGTH) % LENGTH] * volume),
 );
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const folder = mkdtempSync(join(tmpdir(), "how-lovely-"));
 const uncompressed = join(folder, "music.wav");
 writeFileSync(uncompressed, wav({ left, right }));
-execFileSync("afconvert", ["-f", "m4af", "-d", "aac", "-b", "160000", uncompressed, join(root, "public/music.m4a")]);
+const recording = join(root, preview ? `preview/${song}.m4a` : `public/music/${song}.m4a`);
+mkdirSync(dirname(recording), { recursive: true });
+execFileSync("afconvert", ["-f", "m4af", "-d", "aac", "-b", "160000", uncompressed, recording]);
 rmSync(folder, { recursive: true });
 
-const loop = { start: MARGIN_SECONDS, seconds: LENGTH / RATE };
-writeFileSync(join(root, "src/music.json"), `${JSON.stringify(loop, null, 2)}\n`);
-console.log(`Recorded ${loop.seconds.toFixed(1)} seconds. The loudest moment is ${(peak * volume).toFixed(2)} of full scale.`);
+const loops = join(root, "src/music.json");
+if (!preview) {
+  const songs = { ...JSON.parse(readFileSync(loops, "utf8")), [song]: { start: MARGIN_SECONDS, seconds: LENGTH / RATE } };
+  writeFileSync(loops, `${JSON.stringify(songs, null, 2)}\n`);
+}
+console.log(`Recorded ${recording}, ${(LENGTH / RATE).toFixed(1)} seconds. The loudest moment is ${(peak * volume).toFixed(2)} of full scale.`);
