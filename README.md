@@ -42,7 +42,8 @@ TypeScript, with [PixiJS](https://pixijs.com) for drawing and [Planck](https://p
 - `src/cat-picture.ts`: paints the cat, and moves it.
 - `src/lighting.ts`: lights the finished picture.
 - `src/view.ts`: puts the painted pieces together, and moves them with the simulation.
-- `src/sound.ts`: plays the music, and makes a sound for each event with the Web Audio API.
+- `src/sound.ts`: plays the music and the fire, and makes a sound for each event with the Web Audio API.
+- `src/crackle.ts`: makes the sound of the fire, a loop of snaps and pops.
 - `src/main.ts`: connects them to the screen and to touches.
 
 ### The screen
@@ -95,7 +96,7 @@ The clock over the mantel starts at the real time and keeps it. Dragging its han
 
 ### The radio
 
-The music plays from the radio on the mantel. Dragging up or to the right on it makes the music louder, and a tap switches it off or on. The browser remembers how loud it was left. The other sounds don't change.
+The music plays from the radio on the mantel. Dragging up or to the right on it makes the music louder, and a tap switches it off or on. The browser remembers how loud it was left. The other sounds, and the fire's faint crackle, don't change.
 
 ### The cat
 
