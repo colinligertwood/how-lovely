@@ -14,7 +14,7 @@ const EFFECTS_VOLUME = 0.45;
 const FIRE_VOLUME = 0.12;
 /** What a fire at its hottest adds. */
 const BLAZE_VOLUME = 0.17;
-const PURR_VOLUME = 0.2;
+const PURR_VOLUME = 0.26;
 /** In the hardest gust. */
 const CHIMNEY_VOLUME = 0.22;
 /** Between two stations, with the radio at its usual volume. */
