@@ -1,13 +1,60 @@
 /** Sizes in metres, with y pointing up from the floor, and x to the right from the trunk. */
 
-/** The width on screen, unless the screen is so wide that LEAST_HEIGHT wouldn't fit. */
-export const VIEW_WIDTH = 8.4;
-export const LEAST_HEIGHT = 5.7;
-/** How far the bottom of the screen is below the front of the floor. */
+/** The sides of the smallest room, which has the floor lamp at its left and the tree at its right. */
+export const ROOM = { left: -6.55, right: 2.8 };
+/** The lowest and the highest that the room's ceiling is, on all but the narrowest screens. */
+export const LEAST_HEIGHT = 6.6;
+const MOST_HEIGHT = 7.9;
+/** The least of the floor that shows in front of what stands on it. */
 export const BELOW_FLOOR = 0.12;
 
-/** How much of the width is to the left of the trunk. The tree has the right two thirds. */
-export const TRUNK_ACROSS = 2 / 3;
+/** How thick the beam under the ceiling is. */
+export const BEAM = 0.26;
+
+/** The narrowest part of the room that's shown at once, which is most of the tree. */
+const TREE_WIDTH = 4;
+/** The fewest pixels to a metre that leave the ornaments large enough to touch. */
+const LEAST_SCALE = 93;
+/** How the room fits a screen. Whatever isn't in view is reached by sliding the picture. */
+export interface Frame {
+  /** Pixels to a metre. */
+  scale: number;
+  /** The sides of the room, and its ceiling. */
+  left: number;
+  right: number;
+  top: number;
+  /** How much of the floor shows in front of what stands on it. */
+  below: number;
+  /** How much of the room is in view, across and up. */
+  across: number;
+  up: number;
+}
+
+/**
+ * Fits the room to a screen, in pixels. `edge` is how much of the bottom of the screen the system
+ * keeps for its own gestures. The floor is painted there, and nothing stands on it.
+ */
+export function fitRoom(width: number, height: number, edge = 0): Frame {
+  const clear = height - edge;
+  const whole = Math.min(width / (ROOM.right - ROOM.left), clear / (LEAST_HEIGHT + BELOW_FLOOR));
+  const narrow = Math.min(width / TREE_WIDTH, clear / (MOST_HEIGHT + BELOW_FLOOR));
+  const small = Math.min(width / (width < height ? TREE_WIDTH : ROOM.right - ROOM.left), LEAST_SCALE);
+  const scale = Math.max(whole, narrow, small);
+  const [across, up] = [width / scale, height / scale];
+  const below = BELOW_FLOOR + edge / scale;
+  // A wider room has as much more wall on one side as on the other.
+  const spare = Math.max(across - (ROOM.right - ROOM.left), 0);
+  const right = Math.min(across / 2, ROOM.right + spare / 2);
+  return {
+    scale,
+    left: Math.min(ROOM.left, right - across),
+    right,
+    top: Math.max(LEAST_HEIGHT, up - below),
+    below,
+    across,
+    up,
+  };
+}
 
 /** Where the wall meets the floor, up the screen. */
 export const FLOOR_BACK = 1.2;
@@ -17,44 +64,63 @@ export const HEARTH = { x: -4.25, width: 2.6, top: 1.55 };
 export const FIRE = { x: HEARTH.x, bottom: HEARTH.top, width: 1.5, height: 1.2 };
 /** The top of the shelf over the fire. */
 export const MANTEL = { y: 3.42, width: 2.72, lip: 0.05 };
-/** Hooks under the shelf: how high, and where along it. */
-export const RACK = { y: 3.2, xs: [-1.1, -0.66, -0.22, 0.22, 0.66, 1.1].map((x) => HEARTH.x + x) };
-
-export const CRATE = { x: -4.3, width: 2.45, height: 0.8, wall: 0.1 };
-/** Where the garlands start: draped over a corner of the crate, and over the end of the mantel. */
-export const CORNERS = [
-  { x: CRATE.x + CRATE.width / 2, y: CRATE.height + 0.04 },
-  { x: HEARTH.x + MANTEL.width / 2 + 0.1, y: MANTEL.y + 0.05 },
+/** The hooks under the middle of the shelf, for ornaments: how high, and where along it. */
+export const RACK = { y: 3.2, xs: [-0.42, 0, 0.42].map((x) => HEARTH.x + x) };
+/** The stockings, at both sides of the fire with their toes towards it: where each hangs, and its size. The small one is the cat's. */
+export const STOCKINGS = [
+  { x: HEARTH.x - 1.17, toe: 1, size: 0.62 },
+  { x: HEARTH.x - 0.83, toe: 1, size: 1 },
+  { x: HEARTH.x + 0.83, toe: -1, size: 1 },
+  { x: HEARTH.x + 1.17, toe: -1, size: 0.92 },
 ];
 
-/** The light switch, on the wall between the fireplace and the window. */
-export const SWITCH = { x: -2.8, y: 4.15 };
+/** The floor lamp's dimmer, on the wall beside it. */
+export const DIMMER = { x: -5.8, y: 3.2 };
 
 /** The clock over the mantel, for a room of a height: its middle, the size of its face, and of the wreath around it. */
 export function clockPlace(height: number): { x: number; y: number; face: number; wreath: number } {
-  const wreath = isTall(height) ? 0.8 : 0.52;
-  return { x: HEARTH.x, y: isTall(height) ? 5.7 : (MANTEL.y + 0.62 + height - 0.24) / 2, face: wreath * 0.8, wreath };
+  const wreath = 0.62;
+  return { x: HEARTH.x, y: Math.min((MANTEL.y + 0.62 + height - 0.24) / 2, 5.4), face: wreath * 0.8, wreath };
 }
 
-/** A room this high has a taller window, a bigger clock, and more boughs on the tree. */
-export const isTall = (height: number) => height > 8;
+/** The radio, at the left end of the mantel: its middle and its size. */
+export const RADIO = { x: -5.05, y: MANTEL.y + 0.3, width: 0.62, height: 0.6 };
+
+/** The candles at the right end of the mantel: where each one's flame starts. */
+export const CANDLES = [
+  { x: HEARTH.x + 0.86, y: MANTEL.y + 0.5 },
+  { x: HEARTH.x + 1.14, y: MANTEL.y + 0.4 },
+];
+
+/** The floor lamp, behind the armchair: its pole, and the middle of its shade. */
+export const FLOOR_LAMP = { x: -6.2, y: 3.95 };
+/** The armchair, beside the fire and turned towards it: the middle of its foot, and how much larger it is than it's drawn. */
+export const ARMCHAIR = { x: -5.8, y: 0.5, size: 1.22 };
+/** The cat, on the seat of the armchair, to the same size. */
+export const CAT = { x: ARMCHAIR.x + 0.14 * ARMCHAIR.size, y: ARMCHAIR.y + 0.6 * ARMCHAIR.size };
+/** What's on the floor and the hearth, each with its middle and the height of its foot up the screen. */
+export const RUG = { x: -4.45, y: 0.55, half: 1.85 };
+export const KNITTING = { x: -6.2, y: 0.12 };
+export const FOOTSTOOL = { x: -4.72, y: 0.28, width: 0.84 };
+export const SLIPPERS = { x: -5.42, y: 0.16 };
+export const SCUTTLE = { x: -3.16, y: 1.47 };
 
 const FRAME = 0.2;
 
 /** The window, for a room of a height: the outside of its frame, and the bar between its small panes and its wide ones. */
 export function windowPlace(height: number) {
   const top = height - 0.55;
-  return { left: -2.65, right: 2.65, bottom: 1.85, top, frame: FRAME, bar: top - FRAME - (isTall(height) ? 1.2 : 0.5) - 0.15 };
+  return { left: -2.65, right: 2.65, bottom: 1.85, top, frame: FRAME, bar: top - FRAME - (0.6 + (height - LEAST_HEIGHT) * 0.4) - 0.15 };
 }
-
-/** The middle of the lantern, which hangs from the beam. */
-export const lanternPlace = (height: number) => ({ x: -2.1, y: height - (isTall(height) ? 2.1 : 0.78) });
 
 // The tree
 
 /** The room above the trunk for the star. */
 const STAR_ROOM = 0.8;
-export const trunkTop = (height: number) => height - STAR_ROOM;
+const TALLEST_TRUNK = 6.5;
+/** The height of the top of the star, for a room of a height. */
+export const starTop = (height: number) => trunkTop(height) + 0.6;
+export const trunkTop = (height: number) => Math.min(height - STAR_ROOM, TALLEST_TRUNK);
 
 /** The trunk's wander from side to side, from the floor to its top. */
 const WANDER = [0, 0.01, -0.06, -0.12, -0.08, 0, 0.18];
@@ -91,23 +157,27 @@ const limb = (
 
 /** The limbs, from the bottom of the tree to the top. No two are alike. */
 export const LIMBS: LimbPlan[] = [
-  limb(1, 0, 3.1, -5),
-  limb(-1, 0.01, 2.5, -8, 1.2),
-  limb(-1, 0.13, 2.95, -3, 0.8),
-  limb(1, 0.18, 2.9, -4),
-  limb(1, 0.29, 1.7, -3, 1.6),
-  limb(-1, 0.31, 2.2, 0),
-  limb(1, 0.44, 2.35, 1, 0.7),
-  limb(-1, 0.49, 2, 2),
-  limb(1, 0.56, 1.15, 4, 1, true),
-  limb(-1, 0.61, 1.1, 9, 1.5),
-  limb(1, 0.69, 1.65, 10, 0.8),
-  limb(-1, 0.73, 1.35, 13),
-  limb(1, 0.8, 0.95, 20),
-  limb(-1, 0.84, 0.75, 26),
-  limb(1, 0.9, 0.7, 35),
-  limb(-1, 0.95, 0.6, 46),
-  limb(1, 1, 0.45, 55),
+  limb(1, 0, 2.5, -6),
+  limb(-1, 0.01, 2.1, -8, 1.2),
+  limb(-1, 0.1, 2.45, -4, 0.8),
+  limb(1, 0.14, 2.35, -4),
+  limb(1, 0.23, 1.5, -3, 1.6),
+  limb(-1, 0.24, 2, -1),
+  limb(1, 0.33, 2.1, 0, 0.7),
+  limb(-1, 0.36, 1.55, 2, 1.3),
+  limb(1, 0.45, 1.1, 4, 1, true),
+  limb(-1, 0.47, 1.8, 1),
+  limb(1, 0.53, 1.65, 4),
+  limb(-1, 0.56, 0.95, 8, 1.5),
+  limb(1, 0.64, 1.3, 9, 0.8),
+  limb(-1, 0.66, 1.35, 11),
+  limb(1, 0.73, 0.8, 16, 1.2),
+  limb(-1, 0.76, 1, 19),
+  limb(1, 0.82, 0.85, 24),
+  limb(-1, 0.86, 0.65, 30),
+  limb(1, 0.91, 0.6, 38),
+  limb(-1, 0.95, 0.5, 48),
+  limb(1, 1, 0.4, 58),
 ];
 
 const LOWEST = 1.95;
@@ -151,8 +221,6 @@ export interface PiecePlan {
   /** Half its height. */
   radius: number;
   color: number;
-  /** Where it waits to be hung. */
-  home: "crate" | "corner" | "rack" | "mantel";
 }
 
 const RED = 0xa32d2d;
@@ -163,11 +231,10 @@ const TEAL = 0x0f6e56;
 const PINK = 0xd4537e;
 const PURPLE = 0x6a4fa0;
 
-const piece = (kind: Kind, radius: number, color: number, home: PiecePlan["home"] = "crate"): PiecePlan => ({
+const piece = (kind: Kind, radius: number, color: number): PiecePlan => ({
   kind,
   radius,
   color,
-  home,
   mass: { bell: 0.5, star: 0.4, garland: 0.4, icicle: 0.03 }[kind as string] ?? radius * radius * 4,
 });
 
@@ -192,19 +259,19 @@ export const PIECES: PiecePlan[] = [
   piece("cone", 0.18, 0xba7517),
   piece("icicle", 0.22, 0x9aa3ad),
   piece("bauble", 0.18, CREAM),
-  piece("drop", 0.21, TEAL, "rack"),
-  piece("lantern", 0.19, GOLD, "rack"),
-  piece("icicle", 0.22, 0x9aa3ad, "rack"),
-  piece("grapes", 0.2, PURPLE, "rack"),
-  piece("spinner", 0.2, PINK, "rack"),
-  piece("cane", 0.2, RED, "rack"),
-  piece("reflector", 0.2, BLUE, "mantel"),
-  piece("bird", 0.16, BLUE, "mantel"),
-  piece("bell", 0.24, GOLD, "mantel"),
-  piece("bell", 0.24, GOLD, "mantel"),
-  piece("garland", 0.07, RED, "corner"),
-  piece("garland", 0.07, GOLD, "corner"),
-  piece("star", 0.32, 0xffcf3f, "mantel"),
+  piece("drop", 0.21, TEAL),
+  piece("lantern", 0.19, GOLD),
+  piece("icicle", 0.22, 0x9aa3ad),
+  piece("grapes", 0.2, PURPLE),
+  piece("spinner", 0.2, PINK),
+  piece("cane", 0.2, RED),
+  piece("reflector", 0.2, BLUE),
+  piece("bird", 0.16, BLUE),
+  piece("bell", 0.24, GOLD),
+  piece("bell", 0.24, GOLD),
+  piece("garland", 0.07, RED),
+  piece("garland", 0.07, GOLD),
+  piece("star", 0.32, 0xffcf3f),
 ];
 
 /** The beads of a garland. */

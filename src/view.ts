@@ -1,27 +1,33 @@
 import { Container, Graphics, Sprite, Texture, TilingSprite, type Application } from "pixi.js";
 import type { Body } from "planck";
+import { Banner } from "./banner";
+import type { Camera } from "./camera";
+import type { Cat } from "./cat";
+import { CatPicture } from "./cat-picture";
 import { daylight, inTheSky, type Rgb } from "./daylight";
+import { paintCandleFlame } from "./details";
 import { Fire } from "./fire";
+import { DIAL, KNOB, paintDial, paintFurniture, paintKnob, paintLampLight } from "./furniture";
 import {
   paintCover,
-  paintCrateBack,
-  paintCrateFront,
   paintDayMark,
   paintHand,
   paintInterior,
-  paintLanternLight,
-  paintLever,
+  paintDimmer,
   paintVignette,
   paintWeave,
   type Screen,
 } from "./interior";
-import { BELOW_FLOOR, FIRE, LEAST_HEIGHT, SWITCH, TRUNK_ACROSS, VIEW_WIDTH, clockPlace, isTall, lanternPlace, windowPlace } from "./layout";
+import { SWEEP } from "./knob";
+import { BELOW_FLOOR, CANDLES, CAT, DIMMER, FIRE, FLOOR_LAMP, RADIO, RUG, clockPlace, fitRoom, windowPlace } from "./layout";
 import { Glows, Lighting, type Glow } from "./lighting";
 import { along, type Bulb, type Lights } from "./lights";
 import { BULB_DROP, paintBulb, paintOrnament } from "./ornaments";
 import { Snowfall, cottagePlace, paintCottageLight, paintHighSky, paintHills, paintMoon, paintSky, paintStars, paintSun } from "./outside";
 import { softCircle } from "./paint";
 import type { Present } from "./presents";
+import type { Radio } from "./radio";
+import { REWARD_WIDTH, Reward } from "./reward";
 import type { Room } from "./room";
 import type { Limb, Piece, Sim } from "./sim";
 import { backBoughs, hang, paintBough, paintFront, paintTrunk } from "./tree";
@@ -29,9 +35,13 @@ import { paintPresent } from "./wrapping";
 
 const WIRE = 0x16301f;
 const FIRELIGHT = 0xff9a3c;
-const LAMPLIGHT = 0xffd9a0;
-/** What the lantern adds to the light on everything. */
-const LAMP: Rgb = [0.56, 0.47, 0.33];
+const LAMPLIGHT = 0xffc885;
+/** What the floor lamp adds to the light on everything. */
+const LAMP: Rgb = [0.15, 0.115, 0.07];
+/** How far the banner is above the lowest of the floor that's clear of the system's gestures, in metres. */
+const BANNER_UP = 1.05;
+/** The same for the reward, before it's enlarged to suit the screen. */
+const REWARD_UP = 1.18;
 /** The picture is painted again once the screen has kept its size for this long, in milliseconds. */
 const REPAINT_AFTER = 200;
 
@@ -45,8 +55,8 @@ interface PaintedPiece {
 
 /**
  * Draws the simulation. Everything is painted once for the size of the screen, in even daylight,
- * and then only moved, with the light of the moment laid over it. The scene is in metres, scaled
- * to fit the screen.
+ * and then only moved, with the light of the moment laid over it. The scene is in metres, and the
+ * camera says how much of it is on screen.
  */
 export class View {
   private readonly scene = new Container();
@@ -61,8 +71,13 @@ export class View {
     cottage: new Container(),
     snow: new Container(),
     interior: new Container(),
-    lantern: new Container(),
-    lever: new Container(),
+    furniture: new Container(),
+    candles: new Container(),
+    cat: new Container(),
+    dial: new Container(),
+    knob: new Container(),
+    lampLight: new Container(),
+    dimmer: new Container(),
     sunMark: new Container(),
     moonMark: new Container(),
     hourHand: new Container(),
@@ -74,12 +89,10 @@ export class View {
     front: new Container(),
     wires: new Container(),
     bulbs: new Container(),
-    crateBack: new Container(),
     presents: new Container(),
     shadows: new Container(),
     threads: new Container(),
     ornaments: new Container(),
-    crateFront: new Container(),
     held: new Container(),
   };
   private readonly wires = new Graphics();
@@ -97,7 +110,13 @@ export class View {
   private lamps: { string: Lights["strings"][number]; bulb: Bulb; shape: Container; lit: Sprite; out: Sprite }[] = [];
   private fire!: Fire;
   private snowfall!: Snowfall;
-  private screen: Screen = { left: -1, right: 1, top: 1 };
+  /** Holds the banner and the reward, over everything else. */
+  private readonly notice = new Container();
+  readonly banner: Banner;
+  readonly reward = new Reward();
+  private screen: Screen = { left: -1, right: 1, top: 1, below: 0 };
+  private bannerAt = 0;
+  private catPicture!: CatPicture;
   private scale = 1;
   private time = 0;
   /** How brightly the fire burns, from 0 to 1. */
@@ -110,34 +129,41 @@ export class View {
     private readonly sim: Sim,
     private readonly lights: Lights,
     private readonly room: Room,
+    private readonly radio: Radio,
+    private readonly cat: Cat,
+    private readonly camera: Camera,
+    /** What the banner says. */
+    invitation: string,
+    /** How much of the bottom of the screen the system keeps for its own gestures, in pixels. */
+    private readonly edge: () => number,
   ) {
+    this.banner = new Banner(invitation);
+    this.notice.addChild(this.banner.shape, this.reward.shape);
     this.lighting = new Lighting(app.renderer);
     this.weave = new TilingSprite({ texture: Texture.from(paintWeave()) });
     this.weave.blendMode = "multiply";
     this.weave.tileScale.set(1 / app.renderer.resolution);
     this.scene.addChild(...Object.values(this.layers));
-    this.front.addChild(this.vignette);
     this.halos = new Glows(this.front);
-    app.stage.addChild(this.scene, this.lighting.shade, this.front, this.weave, this.marker);
+    app.stage.addChild(this.scene, this.lighting.shade, this.vignette, this.front, this.notice, this.weave, this.marker);
     this.resize();
   }
 
   /** Fits the scene to the screen. While the screen is being resized, the picture is only painted once it stops. */
   resize() {
     const { width, height } = this.app.screen;
-    this.scale = Math.min(width / VIEW_WIDTH, height / (LEAST_HEIGHT + BELOW_FLOOR));
-    const across = width / this.scale;
-    this.screen = { left: -across * TRUNK_ACROSS, right: across * (1 - TRUNK_ACROSS), top: height / this.scale - BELOW_FLOOR };
-    this.sim.fit(this.screen.left, this.screen.right, this.screen.top);
-    this.lights.fit(this.screen.top);
-    this.room.fit(this.screen.top);
-    const [x, y] = [width * TRUNK_ACROSS, height - BELOW_FLOOR * this.scale];
-    for (const layer of [this.scene, this.front, this.marker]) {
-      layer.scale.set(this.scale, -this.scale);
-      layer.position.set(x, y);
-    }
+    const frame = fitRoom(width, height, this.edge());
+    const { scale, left, right, top, below } = frame;
+    this.scale = scale;
+    this.screen = { left, right, top, below };
+    this.camera.fit(frame);
+    this.sim.fit(left, right, top);
+    this.lights.fit(top);
+    this.room.fit(top);
+    this.vignette.scale.set(scale, -scale);
+    this.vignette.position.set(0, height);
     this.weave.setSize(width, height);
-    this.lighting.fit(width, height, this.scale, x, y);
+    this.lighting.fit(width, height);
 
     const now = performance.now();
     clearTimeout(this.repaint);
@@ -147,18 +173,35 @@ export class View {
     this.draw(0);
   }
 
-  toWorld(x: number, y: number): { x: number; y: number } {
-    const { width, height } = this.app.screen;
-    return { x: (x - width * TRUNK_ACROSS) / this.scale, y: (height - y) / this.scale - BELOW_FLOOR };
+  /** Moves the scene to what the camera sees. */
+  private aim() {
+    const { x, y, scale } = this.camera;
+    const [left, floor] = [-x * scale, this.app.screen.height + y * scale];
+    for (const layer of [this.scene, this.front, this.marker, this.notice]) {
+      layer.position.set(left, floor);
+      layer.scale.set(scale, -scale);
+    }
+    this.lighting.aim(left, floor, scale);
   }
 
   draw(seconds: number) {
     this.time += seconds;
+    this.aim();
+    const low = this.camera.y + this.camera.frame.below - BELOW_FLOOR;
+    if (this.camera.isWaiting) this.bannerAt = low + BANNER_UP;
+    this.banner.draw(seconds, 0, this.bannerAt);
+    const size = Math.min((this.camera.frame.across * 0.97) / REWARD_WIDTH, 1.3);
+    this.reward.draw(seconds, 0, low + REWARD_UP * size, size);
     const t = this.time;
     const target = 0.5 + 0.22 * Math.sin(t * 2.1) + 0.16 * Math.sin(t * 5.3 + 1) + 0.12 * Math.sin(t * 9.7 + 2);
     this.burning += (target - this.burning) * Math.min(seconds * 7, 1);
     this.fire.draw(t, this.burning);
     this.snowfall.draw(t);
+    this.layers.candles.children.forEach((flame, i) => {
+      flame.scale.set(1 + 0.05 * Math.sin(t * 9 + i * 2), 1 + 0.09 * Math.sin(t * 7.3 + i) + 0.05 * Math.sin(t * 17 + i * 3));
+      flame.skew.x = 0.09 * Math.sin(t * 3.1 + i * 1.7);
+    });
+    this.catPicture.draw(this.cat, CAT.x, CAT.y);
     for (const { limb, shape } of this.foliage) follow(shape, limb.body);
     this.movePieces();
     this.moveLights();
@@ -188,9 +231,21 @@ export class View {
     layers.snow.addChild(this.snowfall.shape);
 
     layers.interior.addChild(paintInterior(screen, sharpness));
-    layers.lantern.addChild(paintLanternLight(top, sharpness));
-    layers.lever.addChild(paintLever(sharpness));
-    layers.lever.position.set(SWITCH.x, SWITCH.y);
+    layers.furniture.addChild(paintFurniture(screen, sharpness));
+    for (const { x, y } of CANDLES) {
+      const flame = new Container({ x, y });
+      flame.addChild(paintCandleFlame(sharpness));
+      layers.candles.addChild(flame);
+    }
+    this.catPicture = new CatPicture(sharpness);
+    layers.cat.addChild(this.catPicture.shape);
+    layers.dial.addChild(paintDial(sharpness));
+    layers.dial.position.set(RADIO.x + DIAL.x, RADIO.y + DIAL.y);
+    layers.knob.addChild(paintKnob(sharpness));
+    layers.knob.position.set(RADIO.x + KNOB.x, RADIO.y + KNOB.y);
+    layers.lampLight.addChild(paintLampLight(sharpness));
+    layers.dimmer.addChild(paintDimmer(sharpness));
+    layers.dimmer.position.set(DIMMER.x, DIMMER.y);
     const { x, y, face } = clockPlace(top);
     layers.sunMark.addChild(paintDayMark("sun", face * 0.15, sharpness));
     layers.moonMark.addChild(paintDayMark("moon", face * 0.15, sharpness));
@@ -200,14 +255,14 @@ export class View {
     for (const hand of [layers.hourHand, layers.minuteHand]) hand.position.set(x, y);
     this.fire = new Fire(sharpness);
     layers.fire.addChild(this.fire.shape);
-    this.vignette.addChild(paintVignette(screen));
+    this.vignette.addChild(paintVignette(this.camera.frame.across, this.camera.frame.up));
 
+    this.banner.shape.addChild(this.banner.paint(sharpness));
+    this.reward.paint(sharpness);
     this.paintTree(sharpness);
     this.hangBulbs(sharpness);
     layers.wires.addChild(this.wires);
     layers.threads.addChild(this.threads);
-    layers.crateBack.addChild(paintCrateBack(sharpness));
-    layers.crateFront.addChild(paintCrateFront(sharpness));
     this.boxes = this.sim.presents.all.map((present, i) => {
       const shape = layers.presents.addChild(new Container());
       shape.addChild(paintPresent(present.plan, i, sharpness));
@@ -227,7 +282,7 @@ export class View {
         collect(child);
       }
     };
-    for (const layer of [...Object.values(this.layers), this.vignette]) {
+    for (const layer of [...Object.values(this.layers), this.vignette, this.banner.shape, this.reward.shape]) {
       collect(layer);
       for (const child of layer.removeChildren()) child.destroy({ children: true });
     }
@@ -236,12 +291,11 @@ export class View {
 
   private paintTree(sharpness: number) {
     const { layers, sim } = this;
-    const { top } = this.screen;
     layers.trunk.addChild(paintTrunk(sim.treeTop, sharpness), paintCover(sharpness));
-    backBoughs(sim.limbs, top).forEach((bough, i) => {
+    backBoughs(sim.limbs).forEach((bough, i) => {
       const shape = layers.boughs.addChild(new Container());
       const sprite = shape.addChild(paintBough(bough, sharpness, i + 200));
-      sprite.tint = isTall(top) ? 0x9aa69c : 0x87968c;
+      sprite.tint = 0x8f9d93;
       shape.position.set(bough.x, bough.y);
       shape.rotation = bough.slope;
     });
@@ -333,8 +387,8 @@ export class View {
 
   /** Turns the clock's hands, and moves the sun or the moon across the window. */
   private tellTime() {
-    const { hours, lampOn, lamp } = this.room;
-    const { sun, moon, sunMark, moonMark, hourHand, minuteHand, lever, lantern } = this.layers;
+    const { hours, lamp } = this.room;
+    const { sun, moon, sunMark, moonMark, hourHand, minuteHand, dimmer, lampLight, dial, knob } = this.layers;
     hourHand.rotation = (-hours * Math.PI) / 6;
     minuteHand.rotation = -hours * Math.PI * 2;
     const { body, across } = inTheSky(hours);
@@ -344,11 +398,13 @@ export class View {
     const x = left + (right - left) * across;
     const y = bottom + (top - bottom) * (0.32 + 0.44 * Math.sin(across * Math.PI));
     for (const orb of [sun, moon]) orb.position.set(x, y);
-    lever.scale.y = lampOn ? 1 : -1;
-    lantern.alpha = lamp;
+    dimmer.rotation = (0.5 - this.room.dimmer.level) * SWEEP;
+    lampLight.alpha = lamp;
+    dial.alpha = this.radio.volume > 0 ? 1 : 0;
+    knob.rotation = (0.5 - this.radio.volume) * SWEEP;
   }
 
-  /** Lights the room, from the window, the lantern, the fire, and the tree. */
+  /** Lights the room, from the window, the floor lamp, the fire, and the tree. */
   private light() {
     const { layers } = this;
     const now = daylight(this.room.hours);
@@ -365,23 +421,40 @@ export class View {
 
     const { dark } = now;
     layers.cottage.alpha = dark;
-    const night = dark * (1 - 0.55 * lamp);
+    const night = dark * (1 - 0.2 * lamp);
     const { top } = this.screen;
     const hearth = { x: FIRE.x, y: FIRE.bottom + 0.45 };
-    const lantern = lanternPlace(top);
+    const shade = FLOOR_LAMP;
     const cottage = cottagePlace(top);
     const lit: Glow[] = [
       { ...hearth, reach: 6.6, color: FIRELIGHT, strength: (0.52 + 0.3 * this.burning) * (0.25 + 0.75 * dark ** 2) },
       { ...hearth, reach: 1.5, color: 0xff7a48, strength: 0.25 + 0.4 * dark ** 2 },
-      { ...lantern, reach: 5.5, color: LAMPLIGHT, strength: 0.4 * lamp },
-      { ...lantern, reach: 0.7, color: 0xffffff, strength: lamp },
-      { ...SWITCH, reach: 0.35, color: 0xffc27a, strength: 0.5 * night },
+      // The fire on the rug.
+      { x: RUG.x, y: RUG.y + 0.2, reach: 2.4, color: FIRELIGHT, strength: (0.14 + 0.12 * this.burning) * dark },
+      // The lamp, through its shade, up the wall, and down on the armchair.
+      { ...shade, reach: 4.4, color: LAMPLIGHT, strength: 0.34 * lamp },
+      { ...shade, reach: 0.7, color: 0xffffff, strength: 0.9 * lamp },
+      { x: shade.x, y: shade.y + 1, reach: 1.3, color: LAMPLIGHT, strength: 0.22 * lamp },
+      { ...CAT, reach: 2.3, color: LAMPLIGHT, strength: 0.42 * lamp },
+      // What the tree and the fire throw on the wall beyond the window.
+      { x: 3.6, y: 3.4, reach: 3, color: 0xffb070, strength: 0.3 * dark },
+      { ...DIMMER, reach: 0.35, color: 0xffc27a, strength: 0.5 * night },
       { x: cottage.x, y: cottage.y + 0.13, reach: 0.34, color: 0xffd9a0, strength: 0.8 * dark },
     ];
     const halos: Glow[] = [
       { ...hearth, reach: 3.2, color: FIRELIGHT, strength: (0.06 + 0.1 * this.burning) * (0.4 + 0.6 * night) },
-      { ...lantern, reach: 1.3, color: LAMPLIGHT, strength: 0.4 * lamp },
+      { ...shade, reach: 1.3, color: LAMPLIGHT, strength: 0.26 * lamp },
     ];
+    CANDLES.forEach(({ x, y }, i) => {
+      const flicker = 1 + 0.12 * Math.sin(this.time * 8.3 + i * 2.6);
+      lit.push({ x, y: y + 0.04, reach: 0.28, color: 0xffffff, strength: dark }, { x, y, reach: 1.1, color: 0xffb765, strength: 0.32 * dark * flicker });
+      halos.push({ x, y: y + 0.04, reach: 0.4, color: 0xffb04a, strength: (0.1 + 0.3 * night) * flicker });
+    });
+    if (this.radio.volume > 0) {
+      const place = { x: RADIO.x + DIAL.x, y: RADIO.y + DIAL.y };
+      lit.push({ ...place, reach: 0.2, color: 0xffffff, strength: dark }, { ...place, reach: 0.9, color: 0xffb04a, strength: 0.35 * dark });
+      halos.push({ ...place, reach: 0.35, color: 0xffb04a, strength: 0.1 + 0.25 * night });
+    }
     const isSun = layers.sun.visible;
     const { x, y } = layers.sun.position;
     lit.push({ x, y, reach: 0.36, color: 0xffffff, strength: dark });
@@ -393,15 +466,18 @@ export class View {
       lit.push({ ...place, reach: 0.95, color: 0xffd58a, strength: 0.15 + 0.75 * dark });
       halos.push({ ...place, reach: 0.8, color: 0xffcf70, strength: 0.12 + 0.2 * night });
     }
+    const { glow } = this.reward;
     for (const { bulb, shape } of this.lamps) {
       if (!bulb.lit) continue;
+      // While the reward is there, a wave of brighter light goes up the tree.
+      const wave = glow * (0.5 + 0.5 * Math.sin(this.time * 3.4 - shape.y * 2.2)) ** 2;
       const bx = shape.x + Math.sin(bulb.angle) * BULB_DROP;
       const by = shape.y - Math.cos(bulb.angle) * BULB_DROP;
       lit.push(
-        { x: bx, y: by, reach: 0.85, color: bulb.color, strength: 0.05 + 0.13 * dark ** 2 },
+        { x: bx, y: by, reach: 0.85, color: bulb.color, strength: (0.05 + 0.13 * dark ** 2) * (1 + wave) },
         { x: bx, y: by, reach: 0.15, color: 0xffffff, strength: 0.3 + 0.35 * dark },
       );
-      halos.push({ x: bx, y: by, reach: 0.18 + 0.1 * night, color: bulb.color, strength: 0.12 + 0.2 * night });
+      halos.push({ x: bx, y: by, reach: 0.18 + 0.1 * night + 0.14 * wave, color: bulb.color, strength: 0.12 + 0.2 * night + 0.25 * wave });
     }
     this.lighting.draw(base, lit);
     this.halos.draw(halos);

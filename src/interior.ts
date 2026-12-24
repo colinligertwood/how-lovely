@@ -1,38 +1,43 @@
 import type { Sprite } from "pixi.js";
-import { BELOW_FLOOR, CRATE, FIRE, FLOOR_BACK, HEARTH, MANTEL, RACK, SWITCH, clockPlace, lanternPlace, windowPlace } from "./layout";
+import { drawDetails, drawWallpaper } from "./details";
+import { SWEEP } from "./knob";
+import { BEAM, DIMMER, FIRE, FLOOR_BACK, HEARTH, MANTEL, RACK, STOCKINGS, clockPlace, windowPlace } from "./layout";
 import { around, clamp, css, mix, paint, type Pen } from "./paint";
 import { between, seeded } from "./random";
+import { drawBoard, shadowed } from "./strokes";
 import { drawSpray } from "./tree";
-import { drawBerry, drawBow, drawHolly } from "./trimmings";
+import { drawBerry, drawBow } from "./trimmings";
 
 const PLASTER = 0xe6d2a6;
 const OAK = 0x9a6435;
 const DARK_OAK = 0x74451f;
 const BRASS = 0xc99537;
 const STONES = [0xa79d8e, 0xb7a78d, 0x948f88, 0xc0b094, 0x969a9d, 0xa88f7c, 0x87827c, 0xb09a80];
-const BEAM = 0.26;
 
-/** What's visible, in metres. */
+/** The room, in metres. */
 export interface Screen {
   left: number;
   right: number;
   top: number;
+  /** How much of the floor shows in front of what stands on it. */
+  below: number;
 }
 
-const screenArea = ({ left, right, top }: Screen) => ({ left, right, bottom: -BELOW_FLOOR, top });
+const screenArea = ({ left, right, top, below }: Screen) => ({ left, right, bottom: -below, top });
 
 /** Everything in the room that never moves, with holes for the window's glass. */
 export function paintInterior(screen: Screen, sharpness: number): Sprite {
   return paint(screenArea(screen), sharpness, (pen) => {
     drawPlaster(pen, screen);
+    drawWallpaper(pen, screen);
     drawFloor(pen, screen);
     drawBeam(pen, screen, sharpness);
     drawWindow(pen, screen, sharpness);
     drawChimney(pen, screen, sharpness);
     drawFireplace(pen, sharpness);
+    drawDetails(pen, screen, sharpness);
     drawClock(pen, screen.top, sharpness);
-    drawLanternBody(pen, screen.top, sharpness);
-    drawSwitchPlate(pen, sharpness);
+    drawDimmerPlate(pen, sharpness);
   });
 }
 
@@ -59,65 +64,13 @@ function drawPlaster(pen: Pen, { left, right, top }: Screen) {
   pen.fillRect(left, top - BEAM - 0.5, right - left, 0.5);
 }
 
-/** A board with its grain along its length, lit from above and to the left. */
-function drawBoard(pen: Pen, x: number, y: number, width: number, height: number, tone: number, random: () => number, edge = 0.012) {
-  const along = width > height;
-  const wood = along ? pen.createLinearGradient(0, y + height, 0, y) : pen.createLinearGradient(x, 0, x + width, 0);
-  wood.addColorStop(0, css(mix(tone, 0xffdf9f, 0.28)));
-  wood.addColorStop(0.2, css(mix(tone, 0xffdf9f, 0.06)));
-  wood.addColorStop(1, css(mix(tone, 0x2a1714, 0.28)));
-  pen.save();
-  pen.fillStyle = wood;
-  pen.fillRect(x, y, width, height);
-  pen.beginPath();
-  pen.rect(x, y, width, height);
-  pen.clip();
-  const [long, wide] = along ? [width, height] : [height, width];
-  const lines = Math.round(10 + wide * 60);
-  for (let i = 0; i < lines; i++) {
-    const at = random() * wide;
-    const start = random() < 0.5 ? 0 : random() * long;
-    const end = Math.min(start + between(random, 0.4, 2.6), long);
-    const [a, b] = [at + between(random, -0.014, 0.014), at + between(random, -0.014, 0.014)];
-    pen.strokeStyle = css(random() < 0.62 ? 0x3a2016 : 0xffe0a6, between(random, 0.06, 0.22));
-    pen.lineWidth = between(random, 0.003, 0.011);
-    pen.beginPath();
-    if (along) {
-      pen.moveTo(x + start, y + at);
-      pen.bezierCurveTo(x + start + (end - start) * 0.3, y + a, x + start + (end - start) * 0.65, y + b, x + end, y + at);
-    } else {
-      pen.moveTo(x + at, y + start);
-      pen.bezierCurveTo(x + a, y + start + (end - start) * 0.3, x + b, y + start + (end - start) * 0.65, x + at, y + end);
-    }
-    pen.stroke();
-  }
-  pen.fillStyle = css(0xffe6b4, 0.5);
-  pen.fillRect(x, y + height - edge, width, edge);
-  pen.fillRect(x, y, edge * 0.7, height);
-  pen.fillStyle = css(0x2a1510, 0.5);
-  pen.fillRect(x, y, width, edge);
-  pen.fillRect(x + width - edge * 0.7, y, edge * 0.7, height);
-  pen.restore();
-}
-
-/** Draws something with a soft shadow, `size` metres wide, on what's behind it. */
-function shadowed(pen: Pen, sharpness: number, size: number, dx: number, dy: number, draw: () => void) {
-  pen.save();
-  pen.shadowColor = "rgba(40, 20, 14, 0.6)";
-  pen.shadowBlur = size * sharpness;
-  pen.shadowOffsetX = dx * sharpness;
-  pen.shadowOffsetY = -dy * sharpness;
-  draw();
-  pen.restore();
-}
-
 /** Floorboards that run away from us, with a polish that catches the light. */
-function drawFloor(pen: Pen, { left, right }: Screen) {
+function drawFloor(pen: Pen, { left, right, below }: Screen) {
   const random = seeded(8);
   const eye = { x: -0.4, y: 5.4 };
-  const back = (x: number) => eye.x + ((x - eye.x) * (eye.y - FLOOR_BACK)) / (eye.y + BELOW_FLOOR);
+  const back = (x: number) => eye.x + ((x - eye.x) * (eye.y - FLOOR_BACK)) / (eye.y + below);
   pen.fillStyle = css(0x7e4f2a);
-  pen.fillRect(left, -BELOW_FLOOR, right - left, FLOOR_BACK + BELOW_FLOOR);
+  pen.fillRect(left, -below, right - left, FLOOR_BACK + below);
   let x = left - 2.2;
   while (x < right + 2.2) {
     const wide = between(random, 0.24, 0.34);
@@ -125,12 +78,12 @@ function drawFloor(pen: Pen, { left, right }: Screen) {
     const [a, b] = [x + 0.006, x + wide - 0.006];
     pen.save();
     pen.beginPath();
-    pen.moveTo(a, -BELOW_FLOOR);
-    pen.lineTo(b, -BELOW_FLOOR);
+    pen.moveTo(a, -below);
+    pen.lineTo(b, -below);
     pen.lineTo(back(b), FLOOR_BACK);
     pen.lineTo(back(a), FLOOR_BACK);
     pen.closePath();
-    const board = pen.createLinearGradient(0, FLOOR_BACK, 0, -BELOW_FLOOR);
+    const board = pen.createLinearGradient(0, FLOOR_BACK, 0, -below);
     board.addColorStop(0, css(mix(tone, 0x3c2214, 0.42)));
     board.addColorStop(0.3, css(tone));
     board.addColorStop(1, css(mix(tone, 0xffd79a, 0.14)));
@@ -142,7 +95,7 @@ function drawFloor(pen: Pen, { left, right }: Screen) {
       pen.strokeStyle = css(random() < 0.6 ? 0x4a2a16 : 0xffdca0, between(random, 0.07, 0.24));
       pen.lineWidth = between(random, 0.004, 0.011);
       pen.beginPath();
-      pen.moveTo(at, -BELOW_FLOOR);
+      pen.moveTo(at, -below);
       pen.quadraticCurveTo((at + back(at)) / 2 + between(random, -0.03, 0.03), 0.5, back(at), FLOOR_BACK);
       pen.stroke();
     }
@@ -353,7 +306,7 @@ function drawFireplace(pen: Pen, sharpness: number) {
     for (const bx of [shelf + 0.16, shelf + MANTEL.width - 0.34]) drawBoard(pen, bx, MANTEL.y - 0.46, 0.18, 0.26, DARK_OAK, random);
     drawBoard(pen, shelf, MANTEL.y - 0.22, MANTEL.width, 0.22, mix(OAK, DARK_OAK, 0.4), random, 0.022);
   });
-  for (const hook of RACK.xs) {
+  for (const hook of [...RACK.xs, ...STOCKINGS.map(({ x }) => x)]) {
     pen.strokeStyle = css(0x5e3d12);
     pen.lineWidth = 0.03;
     const curve = () => {
@@ -512,97 +465,65 @@ export function paintDayMark(body: "sun" | "moon", size: number, sharpness: numb
   });
 }
 
-const LANTERN = { half: 0.17, up: 0.18, down: 0.22 };
-
-function drawLanternBody(pen: Pen, height: number, sharpness: number) {
-  const { x, y } = lanternPlace(height);
-  const { up } = LANTERN;
-  pen.strokeStyle = css(0x2e1c12);
-  pen.lineWidth = 0.014;
-  for (let link = y + 0.33, i = 0; link < height - BEAM; link += 0.045, i++) {
-    pen.beginPath();
-    pen.ellipse(x, link + 0.02, i % 2 ? 0.006 : 0.017, 0.028, 0, 0, Math.PI * 2);
-    pen.stroke();
-  }
-  shadowed(pen, sharpness, 0.12, 0.05, -0.05, () => {
-    const roof = pen.createLinearGradient(x - 0.25, 0, x + 0.25, 0);
-    roof.addColorStop(0, "#a8743f");
-    roof.addColorStop(0.45, css(DARK_OAK));
-    roof.addColorStop(1, "#3a2010");
-    pen.fillStyle = roof;
-    pen.beginPath();
-    pen.moveTo(x - 0.26, y + up - 0.01);
-    pen.lineTo(x + 0.26, y + up - 0.01);
-    pen.lineTo(x + 0.08, y + up + 0.13);
-    pen.lineTo(x + 0.05, y + up + 0.18);
-    pen.lineTo(x - 0.05, y + up + 0.18);
-    pen.lineTo(x - 0.08, y + up + 0.13);
-    pen.closePath();
-    pen.fill();
-  });
-  drawLanternPanes(pen, x, y, [0xc9a467, 0xa87f45, 0x8a6434]);
-}
-
-/** The lantern's amber panes, and the bars over them. */
-function drawLanternPanes(pen: Pen, x: number, y: number, [inner, middle, outer]: [number, number, number]) {
-  const { half, up, down } = LANTERN;
-  const mica = pen.createRadialGradient(x, y - 0.03, 0, x, y - 0.03, 0.25);
-  mica.addColorStop(0, css(inner));
-  mica.addColorStop(0.5, css(middle));
-  mica.addColorStop(1, css(outer));
-  pen.fillStyle = mica;
-  pen.fillRect(x - half, y - down, half * 2, up + down);
-  const random = seeded(53);
-  for (const bx of [-half, -0.0175, half - 0.035]) drawBoard(pen, x + bx, y - down, 0.035, up + down, DARK_OAK, random, 0.006);
-  for (const by of [-down, 0.045, up - 0.03]) drawBoard(pen, x - half, y + by, half * 2, 0.035, DARK_OAK, random, 0.006);
-}
-
-/** The lantern's panes when it's on, to go over it. */
-export function paintLanternLight(height: number, sharpness: number): Sprite {
-  const { x, y } = lanternPlace(height);
-  const { half, up, down } = LANTERN;
-  return paint({ left: x - half, right: x + half, bottom: y - down, top: y + up }, sharpness, (pen) => {
-    drawLanternPanes(pen, x, y, [0xfffbe0, 0xffe49a, 0xf3a94c]);
-  });
-}
-
-function drawSwitchPlate(pen: Pen, sharpness: number) {
-  const { x, y } = SWITCH;
+/** The dimmer's brass plate, with a mark for each tenth of a turn, longer as the light gets brighter. */
+function drawDimmerPlate(pen: Pen, sharpness: number) {
+  const { x, y } = DIMMER;
+  const [half, tall] = [0.12, 0.17];
   shadowed(pen, sharpness, 0.05, 0.015, -0.02, () => {
-    const brass = pen.createLinearGradient(x - 0.09, y + 0.15, x + 0.09, y - 0.15);
+    const brass = pen.createLinearGradient(x - half, y + tall, x + half, y - tall);
     brass.addColorStop(0, "#ffe9ad");
     brass.addColorStop(0.4, css(BRASS));
     brass.addColorStop(1, "#7a5118");
     pen.fillStyle = brass;
     pen.beginPath();
-    pen.roundRect(x - 0.09, y - 0.15, 0.18, 0.3, 0.018);
+    pen.roundRect(x - half, y - tall, half * 2, tall * 2, 0.03);
     pen.fill();
   });
-  pen.fillStyle = css(0x3a2410);
-  pen.fillRect(x - 0.022, y - 0.045, 0.044, 0.09);
-  for (const sy of [-0.11, 0.11]) {
+  pen.strokeStyle = css(0x3a2410);
+  pen.lineWidth = 0.007;
+  for (let i = 0; i <= 10; i++) {
+    const angle = Math.PI / 2 + (0.5 - i / 10) * SWEEP;
     pen.beginPath();
-    pen.arc(x, y + sy, 0.013, 0, Math.PI * 2);
+    for (const far of [0.084, 0.09 + i * 0.0018]) pen.lineTo(x + Math.cos(angle) * far, y + Math.sin(angle) * far);
+    pen.stroke();
+  }
+  for (const sy of [-0.145, 0.145]) {
+    pen.fillStyle = css(0x3a2410);
+    pen.beginPath();
+    pen.arc(x, y + sy, 0.011, 0, Math.PI * 2);
     pen.fill();
     pen.strokeStyle = css(0xffe9ad);
     pen.lineWidth = 0.004;
     pen.beginPath();
-    pen.moveTo(x - 0.008, y + sy - 0.005);
-    pen.lineTo(x + 0.008, y + sy + 0.005);
+    pen.moveTo(x - 0.007, y + sy - 0.004);
+    pen.lineTo(x + 0.007, y + sy + 0.004);
     pen.stroke();
   }
 }
 
-/** The switch's lever, pointing up from 0, 0. */
-export function paintLever(sharpness: number): Sprite {
-  return paint({ left: -0.03, right: 0.03, bottom: -0.02, top: 0.1 }, sharpness, (pen) => {
-    const ivory = pen.createLinearGradient(-0.02, 0, 0.02, 0);
-    ivory.addColorStop(0, "#fffdf2");
-    ivory.addColorStop(0.6, "#eadcb6");
-    ivory.addColorStop(1, "#9c8658");
-    pen.fillStyle = ivory;
+/** The dimmer's knob: brown Bakelite with a fluted edge, and an ivory mark that points up from 0, 0. */
+export function paintDimmer(sharpness: number): Sprite {
+  return paint(around(0.09), sharpness, (pen) => {
+    const flutes = 14;
+    pen.fillStyle = css(0x24120c);
     pen.beginPath();
-    pen.roundRect(-0.017, -0.015, 0.034, 0.105, 0.014);
+    for (let i = 0; i < flutes * 6; i++) {
+      const angle = (i / (flutes * 6)) * Math.PI * 2;
+      const far = 0.074 + 0.004 * Math.cos(angle * flutes);
+      pen.lineTo(Math.cos(angle) * far, Math.sin(angle) * far);
+    }
+    pen.fill();
+    const face = pen.createRadialGradient(0, 0, 0, 0, 0, 0.06);
+    face.addColorStop(0, css(0x8a4a2c));
+    face.addColorStop(0.75, css(0x5b2c1a));
+    face.addColorStop(1, css(0x3a1a10));
+    pen.fillStyle = face;
+    pen.beginPath();
+    pen.arc(0, 0, 0.058, 0, Math.PI * 2);
+    pen.fill();
+    pen.fillStyle = css(0xfff3d2);
+    pen.beginPath();
+    pen.roundRect(-0.007, 0.014, 0.014, 0.052, 0.006);
     pen.fill();
   });
 }
@@ -611,7 +532,7 @@ export function paintLever(sharpness: number): Sprite {
 export function paintCover(sharpness: number): Sprite {
   const random = seeded(61);
   const [half, high, neck] = [1.86, 1.0, 0.3];
-  return paint({ left: -2.1, right: 2.1, bottom: -BELOW_FLOOR, top: high + 0.15 }, sharpness, (pen) => {
+  return paint({ left: -2.1, right: 2.1, bottom: -0.3, top: high + 0.15 }, sharpness, (pen) => {
     pen.save();
     pen.scale(1, 0.12);
     const ground = pen.createRadialGradient(0, 0, 1.2, 0, 0, 2.08);
@@ -669,80 +590,11 @@ function drawFur(pen: Pen, line: (t: number) => { x: number; y: number }, thick:
   }
 }
 
-const SLAT = 0.34;
-
-export function paintCrateBack(sharpness: number): Sprite {
-  const random = seeded(27);
-  const { x, width, height } = CRATE;
-  const left = x - width / 2;
-  const area = { left: left - 0.3, right: left + width + 0.3, bottom: -BELOW_FLOOR, top: height + 0.2 };
-  return paint(area, sharpness, (pen) => {
-    const ground = pen.createLinearGradient(0, 0.12, 0, -BELOW_FLOOR);
-    ground.addColorStop(0, css(0x1c0d0a, 0));
-    ground.addColorStop(1, css(0x1c0d0a, 0.55));
-    pen.fillStyle = ground;
-    pen.fillRect(left - 0.2, -BELOW_FLOOR, width + 0.4, 0.24);
-    drawBoard(pen, left, 0, width, height * 0.48, 0x5a3a26, random);
-    drawBoard(pen, left, height * 0.5, width, height * 0.48, 0x69442c, random);
-    const inside = pen.createLinearGradient(0, height, 0, 0);
-    inside.addColorStop(0, css(0x120a0c, 0.1));
-    inside.addColorStop(1, css(0x120a0c, 0.8));
-    pen.fillStyle = inside;
-    pen.fillRect(left, 0, width, height);
-    drawStraw(pen, left + 0.05, left + width - 0.05, 0.2, 130, random);
-  });
-}
-
-/** The front of the crate: two posts, a board with holly painted on it, and straw sticking out. */
-export function paintCrateFront(sharpness: number): Sprite {
-  const random = seeded(47);
-  const { x, width, height, wall } = CRATE;
-  const left = x - width / 2;
-  const area = { left: left - 0.25, right: left + width + 0.25, bottom: -BELOW_FLOOR, top: height + 0.15 };
-  return paint(area, sharpness, (pen) => {
-    drawStraw(pen, left + 0.12, left + width - 0.12, SLAT, 80, random);
-    shadowed(pen, sharpness, 0.09, 0.02, 0.03, () => {
-      drawBoard(pen, left - wall / 2, -0.04, wall, height + 0.04, 0x9d6d3c, random);
-      drawBoard(pen, left + width - wall / 2, -0.04, wall, height + 0.04, 0x8c5f35, random);
-      drawBoard(pen, left - wall / 2 - 0.02, -0.04, width + wall + 0.04, SLAT + 0.04, 0xb78149, random);
-    });
-    for (const nail of [left + 0.02, left + width - 0.02]) {
-      for (const y of [0.05, 0.25]) {
-        pen.fillStyle = css(0x2a1c1a, 0.9);
-        pen.beginPath();
-        pen.arc(nail, y, 0.017, 0, Math.PI * 2);
-        pen.fill();
-        pen.fillStyle = css(0xffe7b8, 0.7);
-        pen.beginPath();
-        pen.arc(nail - 0.005, y + 0.006, 0.006, 0, Math.PI * 2);
-        pen.fill();
-      }
-    }
-    for (const side of [-1, 1]) drawHolly(pen, x, 0.13, 0.34, side * 0.22 + (side < 0 ? Math.PI : 0), side < 0 ? 0x3d7449 : 0x336440);
-    for (const [bx, by] of [[-0.045, 0.11], [0.05, 0.12], [0, 0.175]] as const) drawBerry(pen, x + bx, by, 0.042);
-  });
-}
-
-/** Curls of packing straw. */
-function drawStraw(pen: Pen, left: number, right: number, y: number, count: number, random: () => number) {
-  for (let i = 0; i < count; i++) {
-    const x = between(random, left, right);
-    const lean = between(random, -0.14, 0.14);
-    pen.strokeStyle = css(mix(0x9a6f35, 0xf3d791, random()), 0.85);
-    pen.lineWidth = between(random, 0.007, 0.014);
-    pen.beginPath();
-    pen.moveTo(x, y - 0.08);
-    pen.quadraticCurveTo(x + lean * 0.2, y + between(random, 0, 0.1), clamp(x + lean, left, right), y + between(random, -0.02, 0.1));
-    pen.stroke();
-  }
-}
-
 /** Darker edges, which draw the eye to the tree. */
-export function paintVignette(screen: Screen): Sprite {
-  const { left, right, top } = screen;
-  return paint(screenArea(screen), 24, (pen) => {
-    pen.translate((left + right) / 2, top / 2);
-    pen.scale((right - left) / 2, (top + BELOW_FLOOR) / 2);
+export function paintVignette(across: number, up: number): Sprite {
+  return paint({ left: 0, right: across, bottom: 0, top: up }, 24, (pen) => {
+    pen.translate(across / 2, up / 2);
+    pen.scale(across / 2, up / 2);
     const edge = pen.createRadialGradient(0.1, -0.1, 0.9, 0.05, -0.05, 1.6);
     edge.addColorStop(0, css(0x1a0c10, 0));
     edge.addColorStop(1, css(0x1a0c10, 0.5));

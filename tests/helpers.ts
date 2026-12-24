@@ -1,11 +1,10 @@
-import { LEAST_HEIGHT, PIECES, TRUNK_ACROSS, VIEW_WIDTH } from "../src/layout";
+import { LEAST_HEIGHT, PIECES, ROOM } from "../src/layout";
 import { seeded } from "../src/random";
 import { Sim, STEP, type SimEvent } from "../src/sim";
 
 export { seeded };
 
-export const LEFT = -VIEW_WIDTH * TRUNK_ACROSS;
-export const RIGHT = VIEW_WIDTH * (1 - TRUNK_ACROSS);
+export const { left: LEFT, right: RIGHT } = ROOM;
 
 /** Moves the simulation on, and returns the kinds of events that happened. */
 export function run(sim: Sim, seconds: number): SimEvent["type"][] {

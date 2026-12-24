@@ -1,7 +1,10 @@
-import { SWITCH, clockPlace } from "./layout";
+import { Knob } from "./knob";
+import { DIMMER, clockPlace } from "./layout";
 
-const SWITCH_REACH = 0.3;
-/** How quickly the lantern brightens and fades. */
+const DIMMER_REACH = 0.3;
+/** How bright a tap turns the lamp the first time, from 0 to 1. */
+const USUAL_LIGHT = 0.7;
+/** How quickly the lamp brightens and fades. */
 const LAMP_SPEED = 9;
 
 interface Point {
@@ -9,10 +12,10 @@ interface Point {
   y: number;
 }
 
-/** The clock over the mantel, which can be set, and the lantern, which has a switch. */
+/** The clock over the mantel, which can be set, and the floor lamp, which has a dimmer. */
 export class Room {
-  lampOn = false;
-  /** How bright the lantern is now, from 0 to 1. */
+  readonly dimmer = new Knob(0, USUAL_LIGHT, ({ x, y }) => Math.hypot(x - DIMMER.x, y - DIMMER.y) <= DIMMER_REACH);
+  /** How bright the lamp is now, from 0 to 1. */
   lamp = 0;
   private height = 0;
   private hold: { id: number; angle: number } | null = null;
@@ -26,14 +29,7 @@ export class Room {
 
   step(seconds: number) {
     if (!this.hold) this.turn(seconds / 3600);
-    this.lamp += ((this.lampOn ? 1 : 0) - this.lamp) * Math.min(Math.max(seconds * LAMP_SPEED, 0), 1);
-  }
-
-  /** Flips the switch if a point is on it. */
-  flip(point: Point): boolean {
-    if (Math.hypot(point.x - SWITCH.x, point.y - SWITCH.y) > SWITCH_REACH) return false;
-    this.lampOn = !this.lampOn;
-    return true;
+    this.lamp += (this.dimmer.level - this.lamp) * Math.min(Math.max(seconds * LAMP_SPEED, 0), 1);
   }
 
   /** Takes hold of the clock's hands if a point is on its face. */
