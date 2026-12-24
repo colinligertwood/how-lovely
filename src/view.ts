@@ -206,7 +206,7 @@ export class View {
     const size = Math.min((this.camera.frame.across * 0.97) / REWARD_WIDTH, 1.3);
     this.reward.draw(seconds, 0, low + REWARD_UP * size, size);
     const t = this.time;
-    this.fire.draw(t, this.hearth);
+    this.fire.draw(this.hearth);
     this.moveSticks();
     this.wind.step(seconds);
     this.snowfall.draw(seconds, this.wind);
@@ -470,7 +470,7 @@ export class View {
     layers.stars.alpha = now.dark ** 3;
 
     const { dark } = now;
-    const { burning, heat, flare, duck } = this.hearth;
+    const { burning, heat, flare, duck, draft } = this.hearth;
     layers.cottage.alpha = dark;
     const night = dark * (1 - 0.2 * lamp);
     const { top } = this.screen;
@@ -478,9 +478,9 @@ export class View {
     const shade = FLOOR_LAMP;
     const cottage = cottagePlace(top);
     const lit: Glow[] = [
-      { ...hearth, reach: 6.6 + 2.4 * heat, color: FIRELIGHT, strength: (0.52 + 0.3 * burning + 0.2 * heat + 0.2 * flare) * (1 - 0.45 * duck) * (0.25 + 0.75 * dark ** 2) },
+      { ...hearth, reach: 6.6 + 2.4 * heat, color: FIRELIGHT, strength: (0.52 + 0.3 * burning + 0.2 * heat + 0.2 * flare + 0.18 * draft) * (1 - 0.45 * duck) * (0.25 + 0.75 * dark ** 2) },
       // A hot fire lights the whole room.
-      { x: FIRE.x + 1.6, y: 2.6, reach: 11, color: FIRELIGHT, strength: (0.5 * heat + 0.12 * flare) * (0.92 + 0.16 * burning) * (0.1 + 0.9 * dark ** 2) },
+      { x: FIRE.x + 1.6, y: 2.6, reach: 11, color: FIRELIGHT, strength: (0.5 * heat + 0.12 * flare + 0.12 * draft) * (0.92 + 0.16 * burning) * (0.1 + 0.9 * dark ** 2) },
       { ...hearth, reach: 1.5, color: 0xff7a48, strength: 0.25 + 0.4 * dark ** 2 },
       // The fire on the rug.
       { x: RUG.x, y: RUG.y + 0.2, reach: 2.4, color: FIRELIGHT, strength: (0.14 + 0.12 * burning + 0.16 * heat) * dark },
@@ -495,7 +495,7 @@ export class View {
       { x: cottage.x, y: cottage.y + 0.13, reach: 0.34, color: 0xffd9a0, strength: 0.8 * dark },
     ];
     const halos: Glow[] = [
-      { ...hearth, reach: 3.2, color: FIRELIGHT, strength: (0.06 + 0.1 * burning + 0.08 * heat + 0.12 * flare) * (1 - 0.6 * duck) * (0.4 + 0.6 * night) },
+      { ...hearth, reach: 3.2, color: FIRELIGHT, strength: (0.06 + 0.1 * burning + 0.08 * heat + 0.12 * flare + 0.1 * draft) * (1 - 0.6 * duck) * (0.4 + 0.6 * night) },
       { ...shade, reach: 1.3, color: LAMPLIGHT, strength: 0.26 * lamp },
     ];
     CANDLES.forEach(({ x, y }, i) => {

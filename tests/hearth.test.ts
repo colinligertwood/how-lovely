@@ -46,6 +46,22 @@ describe("the fire", () => {
     expect(hearth.heat).toBeLessThan(0.02);
   });
 
+  test("is drawn up by a gust over the chimney, then settles back", () => {
+    const [hearth, calm] = [new Hearth(seeded(6)), new Hearth(seeded(6))];
+    for (let i = 0; i < 3 * 60; i++) {
+      hearth.step(1 / 60, 1);
+      calm.step(1 / 60);
+    }
+    expect(hearth.draft).toBeGreaterThan(0.6);
+    expect(hearth.draft).toBeLessThanOrEqual(1);
+    expect(hearth.sparks.length).toBeGreaterThan(3);
+    expect(hearth.time).toBeGreaterThan(calm.time * 1.3);
+    expect(calm.sparks).toEqual([]);
+    wait(hearth, 4);
+    expect(hearth.draft).toBe(0);
+    expect(hearth.sparks).toEqual([]);
+  });
+
   test("has room for more logs than fit on the pile", () => {
     const hearth = new Hearth(seeded(3));
     for (let i = 0; i < 7; i++) carry(hearth, FLAMES);

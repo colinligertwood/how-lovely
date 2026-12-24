@@ -93,22 +93,23 @@ export class Fire {
   }
 
   /** Moves the flames, the logs, and what flies out of them. */
-  draw(time: number, hearth: Hearth) {
-    const { burning, heat, flare, duck } = hearth;
-    const height = (0.25 * burning + 0.12 * heat + 0.22 * flare) * (1 - duck);
+  draw(hearth: Hearth) {
+    const { time, burning, heat, flare, duck, draft } = hearth;
+    const height = (0.25 * burning + 0.12 * heat + 0.22 * flare + 0.45 * draft) * (1 - duck);
     const lick = (sprite: Sprite, { x, high, wide, speed }: (typeof FLAMES)[number], i: number, size: number) => {
       const wave = 0.5 * Math.sin(time * speed + i * 2.1) + 0.3 * Math.sin(time * speed * 2.3 + i) + 0.2 * Math.sin(time * speed * 3.7 + i * 5);
       const tall = high * (0.82 + 0.2 * wave + height) * (1 - 0.65 * duck) * size;
       sprite.position.set(FIRE.x + x, BASE);
       // Pictures have y pointing down, so a flame that points up is flipped.
-      sprite.scale.set((wide * (1 - 0.1 * wave) * (1 + 0.12 * heat + 0.15 * flare)) / sprite.texture.width, -tall / sprite.texture.height);
-      sprite.skew.x = 0.16 * Math.sin(time * speed * 0.6 + i * 1.7) + 0.05 * wave;
+      sprite.scale.set((wide * (1 - 0.1 * wave) * (1 + 0.12 * heat + 0.15 * flare - 0.14 * draft)) / sprite.texture.width, -tall / sprite.texture.height);
+      // A draft pulls the flames straight up.
+      sprite.skew.x = (0.16 * Math.sin(time * speed * 0.6 + i * 1.7) + 0.05 * wave) * (1 - 0.5 * draft);
       sprite.alpha = 0.8 + 0.2 * wave;
     };
     this.flames.forEach((sprite, i) => lick(sprite, FLAMES[i]!, i, 1));
     this.taller.forEach((sprite, i) => {
-      // They come up one after another as it gets hotter, and all together for a moment as it flares.
-      const size = clamp(heat * 1.7 - i * 0.1 + flare * 0.55);
+      // They come up one after another as it gets hotter, and all together for a moment as it flares or the wind draws on it.
+      const size = clamp(heat * 1.7 - i * 0.1 + flare * 0.55 + draft * 0.4);
       sprite.visible = size > 0.02;
       lick(sprite, TALLER[i]!, i + FLAMES.length, size);
       sprite.alpha *= Math.min(size * 2, 1);
