@@ -59,7 +59,7 @@ TypeScript, with [PixiJS](https://pixijs.com) for drawing and [Planck](https://p
 
 The tree is always a little taller than it's wide. `LIMBS` in `src/layout.ts` gives each limb its own height, length, slope, and stiffness, and one of them is grumpy. `fit()` in `src/sim.ts` spreads the limbs up the trunk to suit the room's height, and moves the ornaments with them when the screen is turned.
 
-The trunk is fixed. Each limb is a stiff spring that dips a little under what it holds. An ornament hangs exactly where it's let go, from the limb whose needles are there. The lights are always on the tree. Now and then a bulb goes out, and a tap lights it again.
+The trunk is fixed. Each limb is a stiff spring that dips a little under what it holds. An ornament hangs exactly where it's let go, from the limb whose needles are there. The lights are always on the tree. Each bulb twinkles every 12 to 28 seconds, in its own time: it slowly dims, sparkles, and steadies. Now and then a bulb goes out, and a tap lights it again.
 
 ### The opening
 

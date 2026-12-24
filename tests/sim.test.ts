@@ -111,6 +111,27 @@ test("the lights stay as they are when the screen's height hardly changes", () =
   expect(lights.strings.length).toBeGreaterThan(strings.length);
 });
 
+test("the bulbs twinkle, each in its own time, and never look as if they're out", () => {
+  const lights = new Lights(started().limbs, seeded(3));
+  lights.fit(LEAST_HEIGHT);
+  const bulbs = lights.strings.flatMap((string) => string.bulbs);
+  const seen = bulbs.map(() => ({ least: 1, most: 1 }));
+  for (let i = 0; i < 29 * 10; i++) {
+    lights.step(1 / 10);
+    for (const bulb of bulbs) bulb.lit = true;
+    const bright = bulbs.map((bulb) => lights.brightness(bulb));
+    expect(bright.filter((value) => value !== 1).length).toBeLessThan(bulbs.length / 3);
+    bright.forEach((value, j) => (seen[j] = { least: Math.min(seen[j]!.least, value), most: Math.max(seen[j]!.most, value) }));
+  }
+  for (const { least, most } of seen) {
+    expect(least).toBeGreaterThan(0.4);
+    expect(least).toBeLessThan(0.6);
+    expect(most).toBeGreaterThan(1.4);
+  }
+  bulbs[0]!.lit = false;
+  expect(lights.brightness(bulbs[0]!)).toBe(0);
+});
+
 test("a bulb that goes out is lit again by a tap", () => {
   const sim = started();
   const lights = new Lights(sim.limbs, seeded(3));
