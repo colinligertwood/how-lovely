@@ -160,7 +160,7 @@ After dark, Santa and his reindeer now and then fly across the sky in silhouette
 
 ## Licence
 
-The code and the pictures are under the MIT licence: see `LICENSE`. The recording of the music isn't covered by it: see `NOTICE`.
+The code and the pictures are under the MIT licence: see `LICENSE`. The recordings of the music aren't covered by it: see `NOTICE`.
 
 ## Issues
 
