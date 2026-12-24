@@ -20,13 +20,18 @@ export function paintFurniture({ left, right, below }: Screen, sharpness: number
     drawRadio(pen, sharpness);
     drawStockings(pen, sharpness);
     drawFirewood(pen, sharpness);
-    drawRug(pen);
     drawArmchair(pen, sharpness);
     drawKnitting(pen, sharpness);
     drawFootstool(pen, sharpness);
     drawSupper(pen, sharpness);
     drawSlippers(pen, sharpness);
   });
+}
+
+/** The rug that the furniture stands on. */
+export function paintRug(sharpness: number): Sprite {
+  const { x, y, half } = RUG;
+  return paint({ left: x - half - 0.1, right: x + half + 0.1, bottom: y - half * 0.25 - 0.1, top: y + half * 0.25 + 0.1 }, sharpness, drawRug);
 }
 
 /** The soft shadow that something standing at `y` casts on the floor around its foot. */

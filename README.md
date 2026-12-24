@@ -45,6 +45,8 @@ TypeScript, with [PixiJS](https://pixijs.com) for drawing and [Planck](https://p
 - `src/strokes.ts`: brushes that several of them share, such as wood, knitting, and brass.
 - `src/cat-picture.ts`: paints the cat, and moves it.
 - `src/sleigh-picture.ts`: paints the sleigh and its reindeer, and moves them.
+- `src/firebox.ts`: paints the bricks behind the fire, and the firelight on them and on the stones around it.
+- `src/shade.ts`: the shadows on the floor, and the dark that gathers on the walls.
 - `src/lighting.ts`: lights the finished picture.
 - `src/view.ts`: puts the painted pieces together, and moves them with the simulation.
 - `src/sound.ts`: plays the radio and the fire, and makes a sound for each event with the Web Audio API.
@@ -143,6 +145,8 @@ A screen that's wide enough shows a bookcase at the left of the room, with a sno
 A Craftsman living room with a picture window behind the tree and a stone fireplace, in the manner of a mid-century Christmas illustration. The game has no image files apart from its icons: the code paints every piece with brush strokes on a canvas, with `paint()`, when the game starts and when the screen changes size. After that the pieces are only moved. The random numbers behind the strokes are seeded, so the picture is the same every time.
 
 Everything is painted in full daylight. `Lighting` then multiplies the picture by a second, coarser one of only the light: the daylight's colour, brightened around the fire, the floor lamp, the moon, and each bulb. Soft halos are added on top, and then the weave of a canvas.
+
+Depth comes from light and shadow, and everything is painted straight on. `Shade` in `src/shade.ts` darkens the walls under the ceiling, at the sides of the room, along the floor, and beside the chimney. The furniture, the tree, and the presents each throw one shadow away from the fire, which sways with the flames, and one away from the floor lamp, which follows its dimmer. `Firelight` in `src/firebox.ts` lights the bricks behind the fire, the edges of the stones that face it, the hearth, and the bottom of the mantel. It brightens and dims as the fire burns.
 
 What's outside the window is painted in white, and tinted for the time of day.
 
