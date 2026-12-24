@@ -2,7 +2,7 @@ import { crackling } from "./crackle";
 import type { Turn } from "./knob";
 import type { Inside, Kind } from "./layout";
 import loops from "./music.json";
-import { type Radio, type Song, USUAL_VOLUME } from "./radio";
+import { type Radio, type Song, STATIONS, USUAL_VOLUME } from "./radio";
 import type { SimEvent } from "./sim";
 
 /** With the radio at its usual volume. */
@@ -11,6 +11,10 @@ const EFFECTS_VOLUME = 0.45;
 const FIRE_VOLUME = 0.12;
 /** Between two stations, with the radio at its usual volume. */
 const STATIC_VOLUME = 0.035;
+/** How long the radio stays on a station before its whole song loads. */
+const STAY_SECONDS = 1;
+/** How long a whole song takes to fade in over its opening. */
+const HANDOVER_SECONDS = 0.05;
 /** In hertz. Nobody hears a sound that's higher. */
 const HIGHEST_PITCH = 18000;
 
@@ -27,9 +31,10 @@ export class Sounds {
   private readonly music = this.context.createGain();
   private readonly betweenStations = this.context.createGain();
   private readonly hiss = this.makeHiss();
-  /** What the radio is tuned to, and its recording once it's playing. */
+  /** What the radio is tuned to, and its recordings that are playing. */
   private song: Song | null = null;
-  private player: AudioBufferSourceNode | null = null;
+  private playing: { source: AudioBufferSourceNode; gain: GainNode }[] = [];
+  private readonly openings = new Map<Song, Promise<AudioBuffer>>();
   private isLoading = false;
   /** What each volume was last set to. */
   private readonly settings = new Map<AudioParam, number>();
@@ -62,8 +67,7 @@ export class Sounds {
 
   /** Plays what the radio is tuned to, as loud and as clear as it comes in. Call it often. */
   listen({ song, reception, volume }: Radio) {
-    // The needle has to be well inside a station before it's worth loading.
-    if (song !== this.song && (reception > 0.5 || this.song === null)) void this.tune(song);
+    if (song !== this.song && (reception > 0 || this.song === null)) void this.tune(song);
     const loudness = (volume / USUAL_VOLUME) ** 2;
     const clear = song === this.song ? reception : 0;
     this.glide(this.music.gain, MUSIC_VOLUME * loudness * clear ** 2);
@@ -85,34 +89,76 @@ export class Sounds {
     for (let i = 0; i < 6; i++) this.noise(2400, 0.02, 0.05 + Math.random() * 0.08, 0.1 + Math.random() * 0.6);
   }
 
-  /** Loads a song and loops it from its beginning. Its clock stands still until the sound is unlocked. */
+  /**
+   * Plays a song from its beginning, and loops it. Its short opening plays first. Once the radio
+   * has stayed on the station for a moment, the whole song loads, and takes over where the opening
+   * has got to. The clock stands still until the sound is unlocked.
+   */
   private async tune(song: Song) {
     this.loading.abort();
-    this.player?.stop();
-    this.player?.disconnect();
-    this.player = null;
+    for (const { source } of this.playing) source.stop();
+    this.playing = [];
     this.song = song;
     this.isLoading = true;
     const { signal } = (this.loading = new AbortController());
+    const { context } = this;
+    const { start, seconds, opening } = loops[song];
     try {
-      const response = await fetch(`./music/${song}.m4a`, { signal });
-      if (!response.ok) throw new Error(`${song} didn't load: ${response.status}`);
-      const buffer = await this.context.decodeAudioData(await response.arrayBuffer());
+      const first = await this.opening(song);
       if (signal.aborted) return;
-      const { start, seconds } = loops[song];
-      smoothJoin(buffer, start, seconds);
-      this.player = this.context.createBufferSource();
-      this.player.buffer = buffer;
-      this.player.loop = true;
-      this.player.loopStart = start;
-      this.player.loopEnd = start + seconds;
-      this.player.connect(this.music);
-      this.player.start(0, start);
+      const began = context.currentTime;
+      const intro = this.playFrom(first, start, began);
+      this.isLoading = false;
+      for (const other of STATIONS) this.opening(other).catch(console.error);
+
+      await new Promise((done) => setTimeout(done, STAY_SECONDS * 1000));
+      if (signal.aborted) return;
+      const whole = await this.load(`${song}.m4a`, signal);
+      if (signal.aborted) return;
+      smoothJoin(whole, start, seconds);
+      const at = context.currentTime + 0.1;
+      const played = at + HANDOVER_SECONDS - began;
+      const { source, gain } = this.playFrom(whole, played < opening ? start + at - began : start, at);
+      source.loop = true;
+      source.loopStart = start;
+      source.loopEnd = start + seconds;
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(1, at + HANDOVER_SECONDS);
+      intro.gain.gain.setValueAtTime(1, at);
+      intro.gain.gain.linearRampToValueAtTime(0, at + HANDOVER_SECONDS);
     } catch (error) {
-      if (!signal.aborted) console.error(error);
-    } finally {
-      if (!signal.aborted) this.isLoading = false;
+      if (signal.aborted) return;
+      this.isLoading = false;
+      console.error(error);
     }
+  }
+
+  /** Plays a recording on the radio from some point in it, at a time on the context's clock. */
+  private playFrom(buffer: AudioBuffer, from: number, at: number) {
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    const gain = this.context.createGain();
+    source.connect(gain).connect(this.music);
+    source.start(at, from);
+    const playing = { source, gain };
+    this.playing.push(playing);
+    return playing;
+  }
+
+  /** The opening of a song, which is kept once it's loaded. */
+  private opening(song: Song): Promise<AudioBuffer> {
+    const kept = this.openings.get(song);
+    if (kept) return kept;
+    const loading = this.load(`${song}-opening.m4a`);
+    this.openings.set(song, loading);
+    loading.catch(() => this.openings.delete(song));
+    return loading;
+  }
+
+  private async load(file: string, signal?: AbortSignal): Promise<AudioBuffer> {
+    const response = await fetch(`./music/${file}`, signal ? { signal } : {});
+    if (!response.ok) throw new Error(`${file} didn't load: ${response.status}`);
+    return this.context.decodeAudioData(await response.arrayBuffer());
   }
 
   /** Loops the hiss that's heard between stations. */

@@ -152,8 +152,7 @@ function drawRadio(pen: Pen, sharpness: number) {
   pen.stroke();
   pen.fillStyle = css(0x8a6a38);
   pen.fillRect(DIAL.x - DIAL.width / 2, DIAL.y - DIAL.height / 2, DIAL.width, DIAL.height);
-  drawKnob(pen, -KNOB.x, KNOB.y);
-  drawOval(pen, 0x2a1208, KNOB.x, KNOB.y - 0.008, 0.062, 0.06, 0.55);
+  for (const x of [-KNOB.x, KNOB.x]) drawOval(pen, 0x2a1208, x, KNOB.y - 0.008, 0.062, 0.06, 0.55);
   pen.restore();
 }
 
@@ -167,11 +166,11 @@ function drawKnob(pen: Pen, x: number, y: number) {
   drawBead(pen, x, y, 0.024, BRASS);
 }
 
-/** Where the dial and the volume knob are, from the middle of the radio. */
+/** Where the dial and the volume knob are, from the middle of the radio. The tuning knob is as far to the left. */
 export const DIAL = { x: 0, y: -RADIO.height / 2 + 0.12, width: 0.22, height: 0.1 };
 export const KNOB = { x: 0.21, y: -RADIO.height / 2 + 0.12 };
 
-/** The volume knob, with a mark that points up. */
+/** One of the radio's knobs, with a mark that points up. */
 export function paintKnob(sharpness: number): Sprite {
   return paint(around(0.07), sharpness, (pen) => {
     drawKnob(pen, 0, 0);

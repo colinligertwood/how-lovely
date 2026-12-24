@@ -3,7 +3,10 @@ import { RADIO } from "../src/layout";
 import loops from "../src/music.json";
 import { Radio, STATIONS } from "../src/radio";
 
-const { x, y } = RADIO;
+const { y } = RADIO;
+/** On the volume knob, and on the tuning knob. */
+const x = RADIO.x + 0.21;
+const tuner = RADIO.x - 0.21;
 
 test("a tap switches the radio off, and on again as loud as it was", () => {
   const radio = new Radio(0.4);
@@ -43,12 +46,15 @@ const wait = (radio: Radio, seconds: number) => {
   for (let i = 0; i < seconds * 60; i++) radio.step(1 / 60);
 };
 
-test("dragging to the right reaches every station in turn, and doesn't change the volume", () => {
+test.each([
+  ["to the right", 1, 0],
+  ["up", 0, 1],
+])("dragging the tuning knob %s reaches every station in turn, and doesn't change the volume", (_, right, up) => {
   const radio = new Radio(0.5);
   const heard = new Set([radio.song]);
-  radio.grab(1, { x, y });
-  for (let by = 0; by < 1.2; by += 0.02) {
-    radio.move(1, { x: x + by, y: y + by * 0.3 });
+  radio.grab(1, { x: tuner, y });
+  for (let by = 0; by < 1.4; by += 0.02) {
+    radio.move(1, { x: tuner + by * right, y: y + by * up });
     heard.add(radio.song);
   }
   expect([...heard]).toEqual([...STATIONS]);
@@ -59,8 +65,8 @@ test("dragging to the right reaches every station in turn, and doesn't change th
 
 test("between two stations there's only static, until it's let go and settles on one", () => {
   const radio = new Radio(0.5);
-  radio.grab(1, { x, y });
-  for (let by = 0; radio.needle < 0.48 && by < 1; by += 0.005) radio.move(1, { x: x + by, y });
+  radio.grab(1, { x: tuner, y });
+  for (let by = 0; radio.needle < 0.48 && by < 1; by += 0.005) radio.move(1, { x: tuner + by, y });
   expect(radio.reception).toBeLessThan(0.3);
   const held = radio.needle;
   wait(radio, 1);
