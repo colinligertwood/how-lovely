@@ -1,11 +1,11 @@
 The code and the pictures in this repository are under the MIT licence in LICENSE.
 
-The recording, public/music.m4a, isn't covered by it. The melody, "O Tannenbaum", is
-traditional and in the public domain, and the arrangement in music/score.mjs is under the MIT
-licence. The recording's brass is played with sounds that come with Apple's GarageBand, which
-Apple licenses for use in finished soundtracks but not for sharing on their own. You may share
-the recording as part of this game. Don't take its sounds out to use as samples. The sounds
-themselves aren't in this repository.
+The recordings in public/music/ aren't covered by it. The carols, "O Tannenbaum", "Deck the
+Halls", "Jingle Bells", "We Wish You a Merry Christmas", and "Silent Night", are in the public
+domain, and their arrangements in music/ are under the MIT licence. The recordings' brass is
+played with sounds that come with Apple's GarageBand, which Apple licenses for use in finished
+soundtracks but not for sharing on their own. You may share the recordings as part of this game.
+Don't take their sounds out to use as samples. The sounds themselves aren't in this repository.
 
 The libraries the game uses, PixiJS and Planck, have licences of their own, which allow this
 use. `npm run build` lists them, and those of the libraries they use, in dist/licenses.md.
