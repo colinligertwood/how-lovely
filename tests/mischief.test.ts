@@ -2,16 +2,15 @@ import { describe, expect, test } from "vitest";
 import { LEAST_HEIGHT, LIMBS, SOFT_FROM } from "../src/layout";
 import { LEFT, MISCHIEF, RIGHT, SEEDS, hangAll, index, run, seeded, started } from "./helpers";
 
-describe("mischief", () => {
-  test("leaves the first few ornaments alone", () => {
-    for (const seed of SEEDS) {
-      const sim = started(seed);
-      for (let i = 0; i < 4; i++) {
-        sim.hang(sim.pieces[i]!, sim.limbs[i]!, 0.5);
-        expect(run(sim, 3)).not.toEqual(expect.arrayContaining([expect.stringMatching(MISCHIEF.join("|"))]));
-      }
-      expect(sim.hungCount).toBe(4);
+// Each of these simulates up to a few minutes of play, which takes a slow computer several seconds.
+describe("mischief", { timeout: 20_000 }, () => {
+  test.each(SEEDS)("leaves the first few ornaments alone (seed %i)", (seed) => {
+    const sim = started(seed);
+    for (let i = 0; i < 4; i++) {
+      sim.hang(sim.pieces[i]!, sim.limbs[i]!, 0.5);
+      expect(run(sim, 3)).not.toEqual(expect.arrayContaining([expect.stringMatching(MISCHIEF.join("|"))]));
     }
+    expect(sim.hungCount).toBe(4);
   });
 
   test.each(SEEDS)("always comes of using the soft end of a limb (seed %i)", (seed) => {
