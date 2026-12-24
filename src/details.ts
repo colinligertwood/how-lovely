@@ -1,6 +1,7 @@
 import type { Sprite } from "pixi.js";
 import type { Screen } from "./interior";
-import { BEAM, CANDLES, CARD, CARDS, CARD_STRING, type Card, FLOOR_BACK, HEARTH, MANTEL, RADIO, windowPlace } from "./layout";
+import { MOUND } from "./globe";
+import { BEAM, BOOKCASE, CANDLES, CARD, CARDS, CARD_STRING, type Card, FLOOR_BACK, GLOBE, HEARTH, MANTEL, RADIO, hasBookcase, windowPlace } from "./layout";
 import { around, clamp, css, mix, paint, type Pen } from "./paint";
 import { between, seeded } from "./random";
 import { drawBead, drawBoard, drawForm, drawKnit, drawLine, drawOval, drawTurned, inside, shadowed } from "./strokes";
@@ -36,7 +37,7 @@ export function drawDetails(pen: Pen, screen: Screen, sharpness: number) {
   drawCurtains(pen, screen, sharpness);
   drawChains(pen, screen, sharpness);
   drawCards(pen, screen, sharpness);
-  if (screen.left < -6.9) {
+  if (hasBookcase(screen)) {
     drawBookcase(pen, sharpness);
     drawLandscape(pen, sharpness);
   }
@@ -279,7 +280,7 @@ function drawBoardlet(pen: Pen, x: number, y: number, width: number, height: num
 /** A low bookcase, with a poinsettia and a globe of snow on it. */
 function drawBookcase(pen: Pen, sharpness: number) {
   const random = seeded(197);
-  const [x, y, width, height] = [-7.98, 1.02, 1.08, 1.5];
+  const { x, y, width, height } = BOOKCASE;
   shadowed(pen, sharpness, 0.2, 0.05, -0.02, () => {
     pen.fillStyle = css(0x2c160d);
     pen.fillRect(x, y, width, height);
@@ -315,8 +316,8 @@ function drawBookcase(pen: Pen, sharpness: number) {
   for (const at of [0.04, 0.5, 0.95]) drawBoard(pen, x + 0.05, y + at, width - 0.1, 0.055, WALNUT, random);
   for (const side of [x, x + width - 0.07]) drawBoard(pen, side, y, 0.07, height, WALNUT, random);
   drawBoard(pen, x, y, width, 0.09, WALNUT, random);
-  shadowed(pen, sharpness, 0.06, 0, -0.03, () => drawBoard(pen, x - 0.05, y + height, width + 0.1, 0.07, 0x8a5030, random));
-  const top = y + height + 0.07;
+  shadowed(pen, sharpness, 0.06, 0, -0.03, () => drawBoard(pen, x - 0.05, y + height, width + 0.1, BOOKCASE.top, 0x8a5030, random));
+  const top = y + height + BOOKCASE.top;
 
   // The poinsettia, in a pot wrapped in foil.
   pen.save();
@@ -339,25 +340,24 @@ function drawBookcase(pen: Pen, sharpness: number) {
   }
   pen.restore();
 
-  // The globe.
+  // The globe, without the snow that moves in it.
   pen.save();
-  pen.translate(x + 0.8, top);
-  drawTurned(pen, 0, 0, 0.09, [0.12, 0.125, 0.09, 0.1], WALNUT);
-  const glass = pen.createRadialGradient(-0.04, 0.26, 0, 0, 0.2, 0.135);
+  pen.translate(GLOBE.x, GLOBE.y);
+  drawTurned(pen, 0, -0.2, 0.09, [0.12, 0.125, 0.09, 0.1], WALNUT);
+  const glass = pen.createRadialGradient(-0.04, 0.06, 0, 0, 0, 0.135);
   for (const [at, color] of [[0, 0xf2f9ff], [0.4, 0xa8c4dc], [1, 0x4a6684]] as const) glass.addColorStop(at, css(color));
   pen.fillStyle = glass;
   pen.beginPath();
-  pen.arc(0, 0.2, 0.13, 0, Math.PI * 2);
+  pen.arc(0, 0, GLOBE.radius + 0.005, 0, Math.PI * 2);
   pen.fill();
   const globe = new Path2D();
-  globe.arc(0, 0.2, 0.125, 0, Math.PI * 2);
+  globe.arc(0, 0, GLOBE.radius, 0, Math.PI * 2);
   inside(pen, globe, () => {
-    drawOval(pen, 0xf8fbff, 0, 0.09, 0.14, 0.06);
+    drawOval(pen, 0xf8fbff, 0, -MOUND.below, MOUND.wide, MOUND.high);
     pen.fillStyle = css(0x2f6a4c);
-    pen.fill(new Path2D("M-.04 .29 L-.09 .13 L.01 .13 Z M.04 .25 L.0 .13 L.08 .13 Z"));
-    for (let i = 0; i < 30; i++) drawOval(pen, 0xffffff, between(random, -0.11, 0.11), between(random, 0.12, 0.31), 0.0055);
+    pen.fill(new Path2D("M-.04 .09 L-.09 -.07 L.01 -.07 Z M.04 .05 L.0 -.07 L.08 -.07 Z"));
   });
-  drawLine(pen, "M-.085 .24 Q-.07 .29 -.03 .305", 0xffffff, 0.013, 0.85);
+  drawLine(pen, "M-.085 .04 Q-.07 .09 -.03 .105", 0xffffff, 0.013, 0.85);
   pen.restore();
 }
 

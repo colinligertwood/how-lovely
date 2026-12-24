@@ -18,9 +18,10 @@ import {
   paintWeave,
   type Screen,
 } from "./interior";
+import { SnowGlobe } from "./globe";
 import { MOST_OUT, type Hearth } from "./hearth";
 import { SWEEP } from "./knob";
-import { BELOW_FLOOR, CANDLES, CAT, DIMMER, FIRE, FLOOR_LAMP, RADIO, RUG, clockPlace, fitRoom, windowPlace } from "./layout";
+import { BELOW_FLOOR, CANDLES, CAT, DIMMER, FIRE, FLOOR_LAMP, GLOBE, RADIO, RUG, clockPlace, fitRoom, hasBookcase, windowPlace } from "./layout";
 import { Glows, Lighting, type Glow } from "./lighting";
 import { along, type Bulb, type Lights } from "./lights";
 import { BULB_DROP, paintBulb, paintOrnament } from "./ornaments";
@@ -77,6 +78,7 @@ export class View {
     snow: new Container(),
     interior: new Container(),
     furniture: new Container(),
+    globe: new Container(),
     candles: new Container(),
     cat: new Container(),
     dial: new Container(),
@@ -119,6 +121,7 @@ export class View {
   readonly wind = new Wind();
   private snowfall!: Snowfall;
   readonly sleigh = new Sleigh();
+  readonly globe = new SnowGlobe();
   private sleighPicture!: SleighPicture;
   /** The middle of the sleigh and its reindeer, and how far inside the window that is, from 0 to 1. */
   private sleighAt: { x: number; y: number; inside: number } | null = null;
@@ -214,6 +217,8 @@ export class View {
       flame.scale.set(1 + 0.05 * Math.sin(t * 9 + i * 2), 1 + 0.09 * Math.sin(t * 7.3 + i) + 0.05 * Math.sin(t * 17 + i * 3));
       flame.skew.x = 0.09 * Math.sin(t * 3.1 + i * 1.7);
     });
+    this.globe.step(seconds);
+    this.moveGlobe();
     this.catPicture.draw(this.cat, CAT.x, CAT.y);
     for (const { limb, shape } of this.foliage) follow(shape, limb.body);
     this.movePieces();
@@ -249,6 +254,7 @@ export class View {
 
     layers.interior.addChild(paintInterior(screen, sharpness));
     layers.furniture.addChild(paintFurniture(screen, sharpness));
+    this.fillGlobe(sharpness);
     for (const { x, y } of CANDLES) {
       const flame = new Container({ x, y });
       flame.addChild(paintCandleFlame(sharpness));
@@ -335,6 +341,28 @@ export class View {
       return { limb, shape };
     });
     layers.front.addChild(paintFront(sim.treeTop, sharpness));
+  }
+
+  /** Puts the snow in the globe, if the room is wide enough for the bookcase it's on. */
+  private fillGlobe(sharpness: number) {
+    const { globe } = this.layers;
+    globe.position.set(GLOBE.x, GLOBE.y);
+    if (!hasBookcase(this.screen)) return;
+    const { texture } = softCircle(Math.max(sharpness * 0.03, 8), 0xffffff);
+    for (const _ of this.globe.snow) {
+      const flake = globe.addChild(new Sprite(texture));
+      flake.anchor.set(0.5);
+    }
+  }
+
+  private moveGlobe() {
+    const { snow } = this.globe;
+    this.layers.globe.children.forEach((flake, i) => {
+      const { x, y, near } = snow[i]!;
+      flake.position.set(x, y);
+      flake.setSize(0.022 + 0.012 * near);
+      flake.alpha = 0.6 + 0.4 * near;
+    });
   }
 
   private hangBulbs(sharpness: number) {

@@ -115,6 +115,13 @@ export const CANDLES = [
   { x: HEARTH.x + 1.14, y: MANTEL.y + 0.4 },
 ];
 
+/** The bookcase at the left of a wide room: its lower left corner and its size, without its top. */
+export const BOOKCASE = { x: -7.98, y: 1.02, width: 1.08, height: 1.5, top: 0.07 };
+/** Whether a screen shows the bookcase. */
+export const hasBookcase = ({ left }: { left: number }) => left < BOOKCASE.x + BOOKCASE.width;
+/** The snow globe on it: the middle of its glass. */
+export const GLOBE = { x: BOOKCASE.x + 0.8, y: BOOKCASE.y + BOOKCASE.height + BOOKCASE.top + 0.2, radius: 0.125 };
+
 /** The floor lamp, behind the armchair: its pole, and the middle of its shade. */
 export const FLOOR_LAMP = { x: -6.2, y: 3.95 };
 /** The armchair, beside the fire and turned towards it: the middle of its foot, and how much larger it is than it's drawn. */

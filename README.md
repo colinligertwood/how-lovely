@@ -13,7 +13,7 @@ You need Node.js 22.12 or later.
 - `npm install` fetches the libraries.
 - `npm run play` builds the game and serves it on port 4173, on this computer and to other devices on the same network. It prints both addresses.
 - `npm run dev` serves it on port 5173 and reloads as the code changes.
-- `npm test` tests the physics, the screen sizes, the clock, the radio, the fire, the cat, what's outside the window, and the music.
+- `npm test` tests the physics, the screen sizes, the clock, the radio, the fire, the cat, the snow globe, what's outside the window, and the music.
 - `npm run build` puts the finished game in `dist/`, which any web server can host as it is.
 
 GitHub Actions publishes `main` to the address above whenever it's pushed.
@@ -32,6 +32,7 @@ TypeScript, with [PixiJS](https://pixijs.com) for drawing and [Planck](https://p
 - `src/wind.ts`: the wind outside, with its gusts.
 - `src/sleigh.ts`: when Santa's sleigh crosses the sky.
 - `src/hearth.ts`: the fire, which can be poked and fed, and the basket of logs beside it.
+- `src/globe.ts`: the snow globe on the bookcase.
 - `src/cat.ts`: the cat on the armchair, which hears what lands on the floor, and likes to be petted.
 - `src/camera.ts`: which part of the room is on screen, and how it slides.
 - `src/banner.ts`: the ribbon that starts the game.
@@ -132,6 +133,10 @@ On a screen that shows only part of the room, it slides to the tree when that's 
 The cat on the armchair sleeps. The simulation's `hit` and `thud` events say where on the floor something landed, and `Cat` in `src/cat.ts` hears them, softer from further away. A soft one turns its ears. A louder one makes it look up at where it fell, and a crash makes it jump. Then it nods off again, and purrs for a few seconds as it settles. When the fire spits out an ornament, it gives the player a long look.
 
 A touch or a stroke pets the cat. It turns the ear nearer the hand, and purrs until a few seconds after the hand is gone. Petting doesn't wake it, and if it's awake, sends it back to sleep sooner.
+
+### The snow globe
+
+A screen that's wide enough shows a bookcase at the left of the room, with a snow globe on it. A touch swirls its snow, which sinks again over several seconds. `SnowGlobe` in `src/globe.ts` moves each flake.
 
 ### The picture
 
