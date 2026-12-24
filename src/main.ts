@@ -2,7 +2,7 @@ import { Application } from "pixi.js";
 import { Camera } from "./camera";
 import { Cat } from "./cat";
 import { Hearth } from "./hearth";
-import { BASKET, type Card, FIRE, cardAt } from "./layout";
+import { BASKET, type Card, FIRE, LEAST_HEIGHT, cardAt, windowPlace } from "./layout";
 import { Lights } from "./lights";
 import { Radio, STATIONS, USUAL_VOLUME } from "./radio";
 import { Room } from "./room";
@@ -23,6 +23,10 @@ const TAP_REACH = 12;
 /** How loud the fire's noises are to the cat, from 0 to 1. A poke only turns its ears. */
 const POKE_HEARD = 0.15;
 const SPIT_HEARD = 0.5;
+/** Where the chimney is, from the left of the window, in metres. A gust reaches it first. */
+const CHIMNEY = FIRE.x - windowPlace(LEAST_HEIGHT).left;
+/** How much more the fire crackles in the hardest gust, as a part of what it does at its hottest. */
+const DRAFT_CRACKLE = 0.5;
 
 const VOLUME_KEY = "how-lovely-volume";
 const STATION_KEY = "how-lovely-station";
@@ -96,7 +100,7 @@ app.ticker.add((ticker) => {
     sim.step();
     owed -= STEP;
   }
-  hearth.step(seconds);
+  hearth.step(seconds, view.wind.gusting(CHIMNEY));
   for (const event of hearth.takeEvents()) {
     sounds.play(event);
     cat.hear(event.type === "basket" ? BASKET.x : FIRE.x, POKE_HEARD);
@@ -126,7 +130,8 @@ app.ticker.add((ticker) => {
   cat.step(seconds);
   radio.step(seconds);
   sounds.listen(radio);
-  sounds.warm(hearth.heat);
+  sounds.warm(Math.min(hearth.heat + DRAFT_CRACKLE * hearth.draft, 1));
+  sounds.draft(hearth.draft);
   sounds.purr(cat.purr);
   // The clock keeps the real time, even after the page has been hidden.
   const nowAt = Date.now();

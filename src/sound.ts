@@ -1,3 +1,4 @@
+import { moaning } from "./chimney";
 import { crackling } from "./crackle";
 import type { Turn } from "./knob";
 import type { HearthEvent } from "./hearth";
@@ -14,6 +15,8 @@ const FIRE_VOLUME = 0.12;
 /** What a fire at its hottest adds. */
 const BLAZE_VOLUME = 0.17;
 const PURR_VOLUME = 0.2;
+/** In the hardest gust. */
+const CHIMNEY_VOLUME = 0.22;
 /** Between two stations, with the radio at its usual volume. */
 const STATIC_VOLUME = 0.035;
 /** How long the radio stays on a station before its whole song loads. */
@@ -37,13 +40,15 @@ export class Sounds {
   private readonly betweenStations = this.context.createGain();
   private readonly blaze = this.context.createGain();
   private readonly purrs = this.context.createGain();
+  private readonly moan = this.context.createGain();
+  private readonly chimney = this.context.createBufferSource();
   private readonly hiss = this.makeHiss();
   /** What the radio is tuned to, and its recordings that are playing. */
   private song: Song | null = null;
   private playing: { source: AudioBufferSourceNode; gain: GainNode }[] = [];
   private readonly openings = new Map<Song, Promise<AudioBuffer>>();
   private isLoading = false;
-  /** What each volume was last set to. */
+  /** What each volume and speed was last set to. */
   private readonly settings = new Map<AudioParam, number>();
   /** Stops the loading of a song that the radio has been tuned away from. */
   private loading = new AbortController();
@@ -57,6 +62,7 @@ export class Sounds {
     this.startStatic();
     this.startFire();
     this.startPurr();
+    this.startChimney();
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) void this.context.suspend();
       else void this.context.resume();
@@ -92,11 +98,17 @@ export class Sounds {
     this.glide(this.purrs.gain, PURR_VOLUME * loudness);
   }
 
-  /** Moves a volume smoothly to a new setting. */
-  private glide(gain: AudioParam, to: number) {
-    if (this.settings.get(gain) === to) return;
-    this.settings.set(gain, to);
-    gain.setTargetAtTime(to, this.context.currentTime, 0.05);
+  /** Sets how hard the wind draws on the chimney, from 0 to 1. It moans louder and higher in a harder gust. */
+  draft(strength: number) {
+    this.glide(this.moan.gain, CHIMNEY_VOLUME * strength ** 1.5);
+    this.glide(this.chimney.playbackRate, 0.85 + 0.3 * strength);
+  }
+
+  /** Moves a volume or a speed smoothly to a new setting. */
+  private glide(setting: AudioParam, to: number) {
+    if (this.settings.get(setting) === to) return;
+    this.settings.set(setting, to);
+    setting.setTargetAtTime(to, this.context.currentTime, 0.05);
   }
 
   /** The radio's knob. The set crackles as it's switched on. */
@@ -222,6 +234,18 @@ export class Sounds {
     this.purrs.gain.value = 0;
     cat.connect(this.purrs).connect(context.destination);
     cat.start();
+  }
+
+  /** Loops the moan of the chimney, which is silent until `draft()` turns it up. */
+  private startChimney() {
+    const { context, chimney } = this;
+    const samples = moaning(context.sampleRate);
+    chimney.buffer = context.createBuffer(1, samples.length, context.sampleRate);
+    chimney.buffer.copyToChannel(samples, 0);
+    chimney.loop = true;
+    this.moan.gain.value = 0;
+    chimney.connect(this.moan).connect(context.destination);
+    chimney.start();
   }
 
   /** The floor lamp's dimmer. */

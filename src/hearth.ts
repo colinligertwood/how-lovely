@@ -16,6 +16,8 @@ export const MOST_OUT = 4;
 /** How far outside the opening a log can be let go and still land in the fire, in metres. */
 const NEAR = 0.2;
 const MOST_SPARKS = 90;
+/** How many sparks a second the hardest gust pulls out of the fire. */
+const DRAWN_SPARKS = 16;
 
 export type HearthEvent = { type: "poke" } | { type: "blaze" } | { type: "feed" } | { type: "basket" };
 
@@ -67,7 +69,8 @@ export interface Puff extends Point {
 
 /**
  * The fire, which never goes out, and the basket of logs beside it, which never runs out. A poke
- * sends sparks up the chimney, and each log makes the fire burn higher for a few minutes.
+ * sends sparks up the chimney, each log makes the fire burn higher for a few minutes, and a gust
+ * of wind over the chimney draws it up.
  */
 export class Hearth {
   /** How brightly the fire flickers, from 0 to 1. */
@@ -78,6 +81,10 @@ export class Hearth {
   flare = 0;
   /** How far it has shrunk back from what's in it, from 0 to 1. */
   duck = 0;
+  /** How hard the wind draws the fire up the chimney, from 0 to 1. It surges as it blows. */
+  draft = 0;
+  /** How long the fire has burned, in seconds. This runs faster in a draft, as the flames do. */
+  time = 0;
   /** How far round the loose log has settled, in radians. */
   lean = 0;
   sparks: Spark[] = [];
@@ -87,7 +94,6 @@ export class Hearth {
   private readonly holds = new Map<number, Hold>();
   private tosses: Toss[] = [];
   private events: HearthEvent[] = [];
-  private time = 0;
   private settlesAt = 0;
   private pokedAt = -Infinity;
   private isDucking = false;
@@ -185,9 +191,14 @@ export class Hearth {
     }
   }
 
-  step(seconds: number) {
-    this.time += seconds;
+  /** `gust` is how hard the wind is gusting over the chimney, from 0 to 1. */
+  step(seconds: number, gust = 0) {
+    this.time += seconds * (1 + 0.8 * this.draft);
     const t = this.time;
+    const surge = 0.84 + 0.1 * Math.sin(t * 1.9) + 0.06 * Math.sin(t * 4.3 + 1);
+    this.draft += (gust * surge - this.draft) * (1 - Math.exp(-seconds * 5));
+    if (gust === 0 && this.draft < 0.005) this.draft = 0;
+    if (this.draft > 0 && this.random() < DRAWN_SPARKS * this.draft * seconds) this.spray(1, FIRE.x + this.between(-0.25, 0.25));
     const flicker = 0.5 + 0.22 * Math.sin(t * 2.1) + 0.16 * Math.sin(t * 5.3 + 1) + 0.12 * Math.sin(t * 9.7 + 2);
     this.burning += (flicker - this.burning) * Math.min(seconds * 7, 1);
 
@@ -246,7 +257,7 @@ export class Hearth {
     for (const spark of this.sparks) {
       spark.age += seconds;
       spark.x += (spark.vx + 0.5 * Math.sin(spark.age * 7 + spark.phase)) * seconds;
-      spark.y += spark.vy * seconds;
+      spark.y += (spark.vy + 1.1 * this.draft) * seconds;
       spark.vx *= Math.exp(-seconds * 2);
     }
     for (const puff of this.puffs) {

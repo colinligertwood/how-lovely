@@ -49,6 +49,7 @@ TypeScript, with [PixiJS](https://pixijs.com) for drawing and [Planck](https://p
 - `src/sound.ts`: plays the radio and the fire, and makes a sound for each event with the Web Audio API.
 - `src/crackle.ts`: makes the sound of the fire, a loop of snaps and pops.
 - `src/purr.ts`: makes the sound of the cat's purring.
+- `src/chimney.ts`: makes the moan of the wind in the chimney.
 - `src/main.ts`: connects them to the screen and to touches.
 
 ### The screen
@@ -143,6 +144,8 @@ What's outside the window is painted in white, and tinted for the time of day.
 ### Outside the window
 
 The snow falls on the wind. `Wind` in `src/wind.ts` is a light breeze, with a gust every so often that crosses the window from left to right. A gust carries the flakes along with it, brings more of them, and lifts powder off the hills. `Snowfall` in `src/outside.ts` draws them.
+
+A gust reaches the chimney just before the window. The chimney moans, louder and higher in a harder gust, and the draft draws the fire up: the flames stand taller and move faster, sparks fly up, and it crackles more and lights the room further until the gust dies down.
 
 After dark, Santa and his reindeer now and then fly across the sky in silhouette, past the moon if it's high enough. `Sleigh` in `src/sleigh.ts` says when: the first time after 20 to 45 seconds of darkness, and then every two to four minutes.
 
