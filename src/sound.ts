@@ -304,13 +304,13 @@ export class Sounds {
       case "poke":
         this.knock(190, 0.3);
         this.noise(620, 0.05, 0.5, 0.07);
-        return this.snaps(8, 0.5);
+        return this.snaps(4, 0.5);
       case "blaze":
-        return this.snaps(26, 1.4);
+        return this.snaps(10, 1.6);
       case "feed":
         this.thump(85, 0.14, 0.45);
         this.knock(150, 0.35);
-        return this.snaps(20, 1.6);
+        return this.snaps(8, 1.6);
       case "basket":
         this.knock(230, 0.3);
         return this.knock(270, 0.18, 0.09);
@@ -330,9 +330,9 @@ export class Sounds {
     this.ring(pitch, [1, 2.3, 3.9], 0.08, volume, delay);
   }
 
-  /** Sparks snapping, most of them at the start. */
+  /** Wood popping and cracking, most of it at the start. */
   private snaps(count: number, seconds: number) {
-    for (let i = 0; i < count; i++) this.noise(1800 + Math.random() * 3600, 0.014, 0.15 + Math.random() * 0.35, Math.random() ** 2 * seconds);
+    for (let i = 0; i < count; i++) this.noise(260 + Math.random() * 640, 0.05, 0.3 + Math.random() * 0.5, Math.random() ** 2 * seconds);
   }
 
   /** What's inside a present, from a gentle shake to a hard one of 1. */

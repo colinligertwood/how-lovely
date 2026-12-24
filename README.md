@@ -50,7 +50,7 @@ TypeScript, with [PixiJS](https://pixijs.com) for drawing and [Planck](https://p
 - `src/lighting.ts`: lights the finished picture.
 - `src/view.ts`: puts the painted pieces together, and moves them with the simulation.
 - `src/sound.ts`: plays the radio and the fire, and makes a sound for each event with the Web Audio API.
-- `src/crackle.ts`: makes the sound of the fire, a loop of snaps and pops.
+- `src/crackle.ts`: makes the sound of the fire, a loop of low pops and cracks.
 - `src/purr.ts`: makes the sound of the cat's purring.
 - `src/chimney.ts`: makes the moan of the wind in the chimney.
 - `src/main.ts`: connects them to the screen and to touches.
