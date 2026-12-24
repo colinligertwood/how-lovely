@@ -5,7 +5,7 @@ const TAP_REACH = 0.05;
 /** How far round a knob turns between its two ends, in radians. */
 export const SWEEP = 4.6;
 
-interface Point {
+export interface Point {
   x: number;
   y: number;
 }
@@ -18,7 +18,7 @@ export class Knob {
   /** From 0, which is off, to 1. */
   level: number;
   private before: number;
-  private hold: { id: number; at: Point; moved: number } | null = null;
+  private hold: { id: number; from: Point; at: Point; moved: number } | null = null;
 
   /** `usual` is where a tap turns it the first time, if it starts off. `isOn` says whether a point is on it. */
   constructor(level: number, usual: number, private readonly isOn: (point: Point) => boolean) {
@@ -29,18 +29,28 @@ export class Knob {
   /** Takes hold of it if a point is on it. */
   grab(id: number, { x, y }: Point): boolean {
     if (this.hold || !this.isOn({ x, y })) return false;
-    this.hold = { id, at: { x, y }, moved: 0 };
+    this.hold = { id, from: { x, y }, at: { x, y }, moved: 0 };
     return true;
   }
 
-  /** Turns it: up or to the right is more. */
+  /** Whether something has hold of it. */
+  protected get isHeld(): boolean {
+    return this.hold !== null;
+  }
+
+  /** Follows a pointer that has hold of it. */
   move(id: number, { x, y }: Point): Turn {
     const { hold } = this;
     if (hold?.id !== id) return null;
-    const by = x - hold.at.x + y - hold.at.y;
-    hold.moved += Math.hypot(x - hold.at.x, y - hold.at.y);
+    const by = { x: x - hold.at.x, y: y - hold.at.y };
+    hold.moved += Math.hypot(by.x, by.y);
     hold.at = { x, y };
-    return hold.moved < TAP_REACH ? null : this.turn(this.level + by / TRAVEL);
+    return hold.moved < TAP_REACH ? null : this.drag(by, { x: x - hold.from.x, y: y - hold.from.y });
+  }
+
+  /** Turns it by how far the pointer has just moved: up or to the right is more. `total` is how far it is from where it took hold. */
+  protected drag(by: Point, _total: Point): Turn {
+    return this.turn(this.level + (by.x + by.y) / TRAVEL);
   }
 
   /** Lets go of it. After a tap, it's switched on or off. */

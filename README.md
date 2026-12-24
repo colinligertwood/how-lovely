@@ -27,7 +27,7 @@ TypeScript, with [PixiJS](https://pixijs.com) for drawing and [Planck](https://p
 - `src/presents.ts`: how the presents are held, stacked, and shaken. It's part of the simulation.
 - `src/lights.ts`: the strings of lights on the tree.
 - `src/room.ts`: the clock that can be set, and the floor lamp's dimmer.
-- `src/radio.ts`: the radio, whose knob sets how loud the music is.
+- `src/radio.ts`: the radio, with its volume and its stations.
 - `src/knob.ts`: a knob that's turned by dragging and switched by a tap, for the radio and the dimmer.
 - `src/cat.ts`: the cat on the armchair, which hears what lands on the floor.
 - `src/camera.ts`: which part of the room is on screen, and how it slides.
@@ -42,7 +42,7 @@ TypeScript, with [PixiJS](https://pixijs.com) for drawing and [Planck](https://p
 - `src/cat-picture.ts`: paints the cat, and moves it.
 - `src/lighting.ts`: lights the finished picture.
 - `src/view.ts`: puts the painted pieces together, and moves them with the simulation.
-- `src/sound.ts`: plays the music and the fire, and makes a sound for each event with the Web Audio API.
+- `src/sound.ts`: plays the radio and the fire, and makes a sound for each event with the Web Audio API.
 - `src/crackle.ts`: makes the sound of the fire, a loop of snaps and pops.
 - `src/main.ts`: connects them to the screen and to touches.
 
@@ -86,9 +86,11 @@ Each of these moves one ornament at most, and nothing happens unless something h
 
 ### Music
 
-"O Tannenbaum", a traditional melody, plays all the time, arranged lightly for a few brass instruments and a glockenspiel, with a little organ. The players take turns with the tune. Before each chorus come two phrases of harmony, where the trombone or horn plays only the tune's most important notes over a slow bass. The game loops `public/music.m4a`, between the times given in `src/music.json`.
+There are five carols: "O Tannenbaum", "Deck the Halls", "Jingle Bells", "We Wish You a Merry Christmas", and "Silent Night". All are old enough that nobody owns them. They're arranged lightly for trumpets, a trombone, a tuba, and a glockenspiel, and each repeats for ever. The players take turns with the tune, changing where the words do. While the trumpet or the glockenspiel has it, the other can decorate it, mostly where the tune holds a note or breathes. After each time through come two phrases of harmony, where the trombone plays only the tune's most important notes over a slow bass.
 
-`node music/record.mjs` makes both files from the arrangement in `music/score.mjs`. It needs a Mac with GarageBand, whose brass sounds it uses. The organ, the glockenspiel, and the church's echo are made in code. `tests/music.test.ts` checks the arrangement's voice leading and the instruments' ranges.
+Each song is a file in `music/`, such as `music/silent-night.mjs`, that lists its voices and who plays them. `music/arrange.mjs` turns that into notes, and has the parts that the songs share. `node music/record.mjs silent-night` records a song as `public/music/silent-night.m4a`, and writes the times to loop it between in `src/music.json`. Adding `--preview` makes a copy to listen to in `preview/`, and leaves the game's alone. Recording needs a Mac with GarageBand, whose brass sounds it uses. The glockenspiel and the church's echo are made in code. `tests/music.test.ts` checks each arrangement's voice leading and the instruments' ranges.
+
+To add a song, write its file, record it, and add its name to `STATIONS` in `src/radio.ts`.
 
 ### The clock and the lamp
 
@@ -96,7 +98,9 @@ The clock over the mantel starts at the real time and keeps it. Dragging its han
 
 ### The radio
 
-The music plays from the radio on the mantel. Dragging up or to the right on it makes the music louder, and a tap switches it off or on. The browser remembers how loud it was left. The other sounds, and the fire's faint crackle, don't change.
+The music plays from the radio on the mantel, which has a station for each song. Dragging left or right on it tunes it: the needle moves along the dial, and the music fades into static between two stations. When it's let go, the needle settles on the nearer one. Dragging up or down sets how loud it is, and a tap switches it off or on. The browser remembers its station and how loud it was left. The other sounds, and the fire's faint crackle, don't change.
+
+Only one song is loaded at a time, since a decoded one takes about 90 MB of memory. `Sounds.listen()` loads a station's song as the needle reaches it, with static until it's ready.
 
 ### The cat
 
