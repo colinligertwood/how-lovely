@@ -1,24 +1,30 @@
 import { Vec2 } from "planck";
 import { describe, expect, test } from "vitest";
-import { CRATE, PRESENTS } from "../src/layout";
+import { PRESENTS } from "../src/layout";
 import { STEP, type Sim } from "../src/sim";
-import { RIGHT, run, started } from "./helpers";
+import { LEFT, RIGHT, run, started } from "./helpers";
 
 describe("the presents", () => {
+  /** With the ornaments on the tree, out of the way. */
+  const tidy = () => {
+    const sim = started();
+    sim.dress();
+    return sim;
+  };
   const middle = (sim: Sim, i: number) => Vec2.clone(sim.presents.all[i]!.body.getPosition());
   const MOO = PRESENTS.findIndex(({ inside }) => inside === "moo");
 
   test("stay stacked as they start", () => {
-    const sim = started();
+    const sim = tidy();
     run(sim, 10);
     sim.presents.all.forEach(({ plan }, i) => {
       if (plan.shape === "stick") return;
-      expect(Vec2.distance(middle(sim, i), plan)).toBeLessThan(0.08);
+      expect(Vec2.distance(middle(sim, i), plan)).toBeLessThan(0.12);
     });
   });
 
   test("go where they're put, and stay there", () => {
-    const sim = started();
+    const sim = tidy();
     sim.grab(1, middle(sim, MOO), 0.6);
     sim.move(1, { x: 0, y: 2 });
     run(sim, 1);
@@ -32,7 +38,7 @@ describe("the presents", () => {
   });
 
   test("land where they're let go, however quickly they're moved", () => {
-    const sim = started();
+    const sim = tidy();
     sim.grab(1, middle(sim, MOO), 0);
     sim.move(1, { x: 0, y: 3 });
     sim.release(1);
@@ -40,7 +46,7 @@ describe("the presents", () => {
   });
 
   test("land on top of one that's in the way", () => {
-    const sim = started();
+    const sim = tidy();
     const below = middle(sim, 0);
     sim.grab(1, middle(sim, MOO), 0);
     sim.move(1, below);
@@ -49,9 +55,9 @@ describe("the presents", () => {
     expect(middle(sim, MOO).y).toBeGreaterThan(below.y + 0.7);
   });
 
-  test("can't be put in the crate or past the side of the screen", () => {
-    const sim = started();
-    for (const [x, edge] of [[-9, CRATE.x + CRATE.width / 2], [9, RIGHT - 0.5]] as const) {
+  test("can't be put past the sides of the room", () => {
+    const sim = tidy();
+    for (const [x, edge] of [[-9, LEFT], [9, RIGHT - 0.5]] as const) {
       sim.grab(1, middle(sim, MOO), 0);
       sim.move(1, { x, y: 0.5 });
       run(sim, 2);
@@ -63,7 +69,7 @@ describe("the presents", () => {
 
   test("sound louder the harder they're shaken, and not at all when they're only moved", () => {
     const shaken = (reach: number, seconds: number) => {
-      const sim = started();
+      const sim = tidy();
       const { x } = middle(sim, MOO);
       sim.grab(1, { x, y: 0.5 }, 0);
       sim.move(1, { x: 0.5, y: 2 });

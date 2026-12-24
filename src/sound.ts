@@ -1,7 +1,10 @@
+import type { Turn } from "./knob";
 import type { Inside, Kind } from "./layout";
 import loop from "./music.json";
+import { USUAL_VOLUME } from "./radio";
 import type { SimEvent } from "./sim";
 
+/** With the radio at its usual volume. */
 const MUSIC_VOLUME = 0.5;
 const EFFECTS_VOLUME = 0.45;
 /** In hertz. Nobody hears a sound that's higher. */
@@ -17,12 +20,16 @@ const LASTS: Partial<Record<Inside, number>> = { moo: 1.3, quack: 0.35, boing: 0
 export class Sounds {
   private readonly context = new AudioContext();
   private readonly out = this.context.createGain();
+  private readonly music = this.context.createGain();
+  private musicVolume = 0;
   private readonly hiss = this.makeHiss();
   private readonly busyUntil = new Map<Inside, number>();
 
   constructor() {
     this.out.gain.value = EFFECTS_VOLUME;
     this.out.connect(this.context.createDynamicsCompressor()).connect(this.context.destination);
+    this.music.gain.value = 0;
+    this.music.connect(this.context.destination);
     void this.startMusic();
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) void this.context.suspend();
@@ -30,9 +37,29 @@ export class Sounds {
     });
   }
 
+  /** Whether it can be heard. */
+  get isOn(): boolean {
+    return this.context.state === "running";
+  }
+
   /** Lets the sound be heard. Call it while handling a touch or a click. */
   unlock() {
     if (this.context.state !== "running") void this.context.resume();
+  }
+
+  /** Sets how loud the music is, from 0 to 1, which sounds like even steps. */
+  setMusic(volume: number) {
+    if (volume === this.musicVolume) return;
+    this.musicVolume = volume;
+    this.music.gain.setTargetAtTime(MUSIC_VOLUME * (volume / USUAL_VOLUME) ** 2, this.context.currentTime, 0.05);
+  }
+
+  /** The radio's knob. The set crackles as it's switched on. */
+  knob(turn: Turn) {
+    this.dimmer(turn);
+    if (turn !== "on") return;
+    this.noise(1100, 0.7, 0.05, 0.08, 2600);
+    for (let i = 0; i < 6; i++) this.noise(2400, 0.02, 0.05 + Math.random() * 0.08, 0.1 + Math.random() * 0.6);
   }
 
   /** Loops the recording. Its clock stands still until the sound is unlocked. */
@@ -45,14 +72,14 @@ export class Sounds {
     music.loop = true;
     music.loopStart = loop.start;
     music.loopEnd = loop.start + loop.seconds;
-    const volume = this.context.createGain();
-    volume.gain.value = MUSIC_VOLUME;
-    music.connect(volume).connect(this.context.destination);
+    music.connect(this.music);
     music.start(0, loop.start);
   }
 
-  /** The light switch. */
-  click() {
+  /** The floor lamp's dimmer. */
+  dimmer(turn: Turn) {
+    if (turn === "notch") return this.ring(1500, [1, 1.8], 0.02, 0.04);
+    if (turn === null) return;
     this.ring(1900, [1, 1.6], 0.03, 0.16);
     this.thump(160, 0.05, 0.2);
   }
@@ -63,7 +90,7 @@ export class Sounds {
   }
 
   play(event: SimEvent) {
-    if (this.context.state !== "running") return;
+    if (!this.isOn) return;
     switch (event.type) {
       case "hang":
         return this.ornament(event.kind, event.size, 0.16);
@@ -83,7 +110,7 @@ export class Sounds {
       case "shiver":
         return this.jingle();
       case "full":
-        return this.jingle();
+        return this.chime();
       case "twirl":
         return this.whistle(700, 1500, 0.5, 0.04);
       case "shake":
@@ -134,6 +161,15 @@ export class Sounds {
       case "clack":
         return this.ring(820, [1, 2.6, 4.1], 0.07, 0.35 * strength);
     }
+  }
+
+  /** Bells that climb through the chord of B flat, the music's key, as the reward is written, and ring out together. */
+  private chime() {
+    this.jingle();
+    const chord = [466.16, 587.33, 698.46, 932.33, 1174.66, 1396.91, 1864.66];
+    chord.forEach((pitch, i) => this.ring(pitch, [1, 2.76, 5.4], 1.6, 0.09, 0.7 + i * 0.32));
+    for (const pitch of [466.16, 932.33, 1174.66, 1396.91]) this.ring(pitch, [0.5, 1, 2, 2.76], 3.2, 0.09, 3.2);
+    for (let i = 0; i < 12; i++) this.ring(2794 + Math.random() * 2400, [1, 1.5], 0.35, 0.025, 3.3 + i * 0.09);
   }
 
   private jingle() {

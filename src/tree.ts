@@ -1,5 +1,5 @@
 import type { Sprite } from "pixi.js";
-import { SOFT_FROM, isTall, trunkX } from "./layout";
+import { SOFT_FROM, trunkX } from "./layout";
 import { clamp, css, mix, paint, type Pen } from "./paint";
 import { between, seeded } from "./random";
 import type { Limb } from "./sim";
@@ -229,15 +229,14 @@ export function paintTrunk(top: number, sharpness: number): Sprite {
 }
 
 /** Boughs that nothing hangs on, behind the limbs: where each joins the trunk, and its slope. */
-export function backBoughs(limbs: Limb[], height: number): (Bough & Point & { slope: number })[] {
-  const behind = isTall(height) ? limbs.map((_, i) => i) : [0, 2, 4, 5, 10, 13];
-  return behind.map((i) => {
+export function backBoughs(limbs: Limb[]): (Bough & Point & { slope: number })[] {
+  return [0, 2, 3, 5, 6, 9, 10, 13, 16].map((i) => {
     const limb = limbs[i]!;
     const { x, y } = limb.body.getPosition();
     const { dir, length, tilt } = limb.plan;
     return {
       x,
-      y: y - limb.depth * (isTall(height) ? 0.42 : 0.24),
+      y: y - limb.depth * 0.3,
       dir,
       length: length * (0.58 + ((i * 5) % 7) * 0.05),
       drop: hang(limb) * 0.85,

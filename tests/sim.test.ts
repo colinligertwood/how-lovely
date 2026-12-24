@@ -1,6 +1,6 @@
 import { Vec2 } from "planck";
 import { describe, expect, test } from "vitest";
-import { LEAST_HEIGHT, MANTEL, RACK } from "../src/layout";
+import { LEAST_HEIGHT, RACK } from "../src/layout";
 import { Lights, along } from "../src/lights";
 import { STEP, type Sim } from "../src/sim";
 import { BELL, GARLAND, LEFT, RIGHT, STAR, index, run, seeded, started } from "./helpers";
@@ -26,14 +26,6 @@ describe("the limbs", () => {
       sim.limbs.forEach(({ body }, limb) => expect(Math.abs(body.getAngle() - rest[limb]!)).toBeLessThan(0.12));
     }
   });
-});
-
-test("the star and the bells wait on the mantel", () => {
-  const sim = started();
-  run(sim, 5);
-  for (const { plan, bodies } of sim.pieces) {
-    if (plan.kind === "star" || plan.kind === "bell") expect(bodies[0]!.getPosition().y).toBeGreaterThan(MANTEL.y);
-  }
 });
 
 describe("the odd ones", () => {
@@ -192,14 +184,6 @@ describe("holding", () => {
     sim.release(1);
     run(sim, 2);
     expect(sim.hungCount).toBe(1);
-  });
-
-  test("puts an ornament back in a crate rather than on the limb behind it", () => {
-    const sim = started();
-    const piece = sim.pieces[0]!;
-    sim.grab(1, piece.bodies[0]!.getPosition(), 0);
-    sim.move(1, { x: -4.3, y: 0.7 });
-    expect(sim.spots()).toEqual([]);
   });
 });
 

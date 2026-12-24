@@ -30,12 +30,16 @@ export class Lighting {
     this.shade.blendMode = "multiply";
   }
 
-  /** Matches a scene of `scale` pixels to a metre, whose 0, 0 is at a place on the screen. */
-  fit(width: number, height: number, scale: number, x: number, y: number) {
+  /** Matches the size of the screen. */
+  fit(width: number, height: number) {
     this.texture.destroy(true);
     this.texture = RenderTexture.create({ width: Math.ceil(width / COARSE), height: Math.ceil(height / COARSE) });
     this.shade.texture = this.texture;
     this.shade.scale.set(COARSE);
+  }
+
+  /** Puts the scene's 0, 0 at a place on the screen, with `scale` pixels to a metre. */
+  aim(x: number, y: number, scale: number) {
     this.root.scale.set(scale / COARSE, -scale / COARSE);
     this.root.position.set(x / COARSE, y / COARSE);
   }

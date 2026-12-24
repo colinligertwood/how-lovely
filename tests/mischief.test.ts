@@ -72,8 +72,13 @@ describe("mischief", () => {
     expect(sim.isFull).toBe(true);
     expect(run(sim, 8)).toContain("full");
     expect(sim.isFull).toBe(true);
-    run(sim, 6);
+    run(sim, 11);
     expect(sim.hungCount).toBe(sim.pieces.length - 1);
+    const fallen = sim.pieces.find((piece) => !sim.isHung(piece))!;
+    if (fallen.plan.kind === "star") sim.top(fallen);
+    else sim.hang(fallen, sim.limbs[0]!, 0.3);
+    expect(sim.isFull).toBe(true);
+    expect(run(sim, 8)).not.toContain("full");
   });
 
   test.each([LEAST_HEIGHT, 11])("keeps every ornament on screen (height %d)", (height) => {

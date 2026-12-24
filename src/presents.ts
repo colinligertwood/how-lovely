@@ -1,5 +1,5 @@
 import { AABB, Box, MouseJoint, Vec2, testOverlap, type Body, type World } from "planck";
-import { CRATE, PRESENTS, type PresentPlan } from "./layout";
+import { PRESENTS, type PresentPlan } from "./layout";
 import type { SimEvent } from "./sim";
 import { FLOOR, PIECE, PRESENT, STEP } from "./world";
 
@@ -36,8 +36,8 @@ interface Hold {
 export class Presents {
   readonly all: Present[];
   private readonly holds = new Map<number, Hold>();
-  private left = 0;
-  private right = 0;
+  private left = -Infinity;
+  private right = Infinity;
 
   constructor(
     private readonly world: World,
@@ -47,18 +47,31 @@ export class Presents {
     this.all = PRESENTS.map((plan) => ({ plan, body: this.make(plan), tremble: 0 }));
   }
 
-  /** Keeps the presents between the crate and the right side of the screen. */
-  fit(right: number) {
-    this.left = CRATE.x + (CRATE.width + CRATE.wall) / 2;
+  /** Keeps the presents inside a room, from its left side to its right. */
+  fit(left: number, right: number) {
+    this.left = left;
     this.right = right;
-    for (const { body } of this.all) {
+    const fromTheFloor = [...this.all].sort((a, b) => a.body.getPosition().y - b.body.getPosition().y);
+    for (const { body } of fromTheFloor) {
       const { x, y } = body.getPosition();
       const inside = this.inside(body, x, y);
-      if (inside.x !== x) {
-        body.setPosition(inside);
-        this.lift(body);
+      if (inside.x === x) continue;
+      body.setPosition(inside);
+      this.findSpace(body);
+    }
+  }
+
+  /** Moves a present to the nearest place across the floor where it isn't inside another, or raises it if there's none. */
+  private findSpace(body: Body) {
+    const { x, y } = body.getPosition();
+    for (let away = 0; away < 8; away += 0.05) {
+      for (const side of [-1, 1]) {
+        body.setPosition(this.inside(body, x + side * away, y));
+        if (!this.overlapsAny(body)) return;
       }
     }
+    body.setPosition({ x, y });
+    this.lift(body);
   }
 
   /** The present at a point. */
@@ -163,7 +176,7 @@ export class Presents {
     swing.fastest = Math.max(swing.fastest * (1 - STEP * 5), Math.abs(speed));
   }
 
-  /** The nearest place to a point where a present is all on the floor's side of the screen. */
+  /** The nearest place to a point where all of a present is inside the room. */
   private inside(body: Body, x: number, y: number): Vec2 {
     const { x: middle, y: height } = body.getPosition();
     let [west, east, south] = [0, 0, 0];
@@ -180,11 +193,15 @@ export class Presents {
 
   /** Raises a present until it isn't inside another. */
   private lift(body: Body) {
-    const others = this.all.filter((present) => present.body !== body && !this.isHeld(present));
-    for (let i = 0; i < 200 && others.some((other) => overlap(body, other.body)); i++) {
+    for (let i = 0; i < 200 && this.overlapsAny(body); i++) {
       const { x, y } = body.getPosition();
       body.setPosition({ x, y: y + 0.03 });
     }
+  }
+
+  /** Whether a present is inside another that isn't held. */
+  private overlapsAny(body: Body): boolean {
+    return this.all.some((other) => other.body !== body && !this.isHeld(other) && overlap(body, other.body));
   }
 
   /** Whether it touches anything. A held present passes in front of the others. */

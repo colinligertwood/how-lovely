@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { daylight, inTheSky } from "../src/daylight";
-import { LEAST_HEIGHT, SWITCH, clockPlace } from "../src/layout";
+import { DIMMER, LEAST_HEIGHT, clockPlace } from "../src/layout";
 import { Room } from "../src/room";
 
 const { x, y, face } = clockPlace(LEAST_HEIGHT);
@@ -58,15 +58,37 @@ describe("the clock", () => {
   });
 });
 
-test("the switch turns the lantern on and off", () => {
-  const room = roomAt(20);
-  expect(room.flip({ x: 0, y: 3 })).toBe(false);
-  expect(room.flip(SWITCH)).toBe(true);
-  for (let i = 0; i < 60; i++) room.step(1 / 60);
-  expect(room.lamp).toBeGreaterThan(0.95);
-  room.flip(SWITCH);
-  for (let i = 0; i < 60; i++) room.step(1 / 60);
-  expect(room.lamp).toBeLessThan(0.05);
+describe("the dimmer", () => {
+  const settle = (room: Room) => {
+    for (let i = 0; i < 60; i++) room.step(1 / 60);
+  };
+  const tap = ({ dimmer }: Room) => {
+    expect(dimmer.grab(1, DIMMER)).toBe(true);
+    return dimmer.release(1);
+  };
+
+  test("switches the lamp on and off with a tap", () => {
+    const room = roomAt(20);
+    expect(room.dimmer.grab(1, { x: 0, y: 3 })).toBe(false);
+    expect(tap(room)).toBe("on");
+    settle(room);
+    expect(room.lamp).toBeCloseTo(0.7, 2);
+    expect(tap(room)).toBe("off");
+    settle(room);
+    expect(room.lamp).toBeLessThan(0.05);
+  });
+
+  test("sets how bright the lamp is, and a tap brings that back", () => {
+    const room = roomAt(20);
+    room.dimmer.grab(1, DIMMER);
+    room.dimmer.move(1, { x: DIMMER.x, y: DIMMER.y + 0.27 });
+    room.dimmer.release(1);
+    settle(room);
+    expect(room.lamp).toBeCloseTo(0.3, 2);
+    tap(room);
+    tap(room);
+    expect(room.dimmer.level).toBeCloseTo(0.3, 5);
+  });
 });
 
 describe("the daylight", () => {
