@@ -349,7 +349,7 @@ export class View {
         const shape = this.layers.bulbs.addChild(new Container());
         const { lit, out } = painted(bulb.color);
         const [on, off] = [copy(lit), copy(out)];
-        shape.addChild(on, off);
+        shape.addChild(off, on);
         shape.rotation = bulb.angle;
         return { string, bulb, shape, lit: on, out: off };
       }),
@@ -426,8 +426,10 @@ export class View {
     for (const { string, bulb, shape, lit, out } of this.lamps) {
       const { x, y } = along(string, bulb.along);
       shape.position.set(x, y);
-      lit.visible = bulb.lit;
-      out.visible = !bulb.lit;
+      // The unlit glass shows through as the bulb dims.
+      const bright = this.lights.brightness(bulb);
+      lit.alpha = Math.min(bright, 1);
+      out.visible = bright < 1;
     }
   }
 
@@ -525,15 +527,23 @@ export class View {
     const { glow } = this.reward;
     for (const { bulb, shape } of this.lamps) {
       if (!bulb.lit) continue;
+      const bright = this.lights.brightness(bulb);
+      const sparkle = Math.max(bright - 1, 0);
       // While the reward is there, a wave of brighter light goes up the tree.
       const wave = glow * (0.5 + 0.5 * Math.sin(this.time * 3.4 - shape.y * 2.2)) ** 2;
       const bx = shape.x + Math.sin(bulb.angle) * BULB_DROP;
       const by = shape.y - Math.cos(bulb.angle) * BULB_DROP;
       lit.push(
-        { x: bx, y: by, reach: 0.85, color: bulb.color, strength: (0.05 + 0.13 * dark ** 2) * (1 + wave) },
-        { x: bx, y: by, reach: 0.15, color: 0xffffff, strength: 0.3 + 0.35 * dark },
+        { x: bx, y: by, reach: 0.85, color: bulb.color, strength: (0.05 + 0.13 * dark ** 2) * (bright + wave) },
+        { x: bx, y: by, reach: 0.15, color: 0xffffff, strength: (0.3 + 0.35 * dark) * Math.min(bright, 1) },
       );
-      halos.push({ x: bx, y: by, reach: 0.18 + 0.1 * night + 0.14 * wave, color: bulb.color, strength: 0.12 + 0.2 * night + 0.25 * wave });
+      halos.push({
+        x: bx,
+        y: by,
+        reach: 0.18 + 0.1 * night + 0.14 * wave + 0.2 * sparkle,
+        color: bulb.color,
+        strength: (0.12 + 0.2 * night) * bright + 0.25 * wave + 0.4 * sparkle,
+      });
     }
     this.lighting.draw(base, lit);
     this.halos.draw(halos);

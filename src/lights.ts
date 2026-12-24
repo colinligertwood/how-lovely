@@ -5,6 +5,12 @@ const COLORS = [0xe5281f, 0xffb21f, 0x2a63e0, 0x1fa04c, 0xff6f1c];
 const BULB_GAP = 0.26;
 const MOST_OUT = 3;
 const TAP_REACH = 0.28;
+/** How long a twinkle takes, in seconds, and how far a bulb's brightness swings. */
+const TWINKLE_SECONDS = 3;
+const TWINKLE = 0.65;
+/** The shortest time from one of a bulb's twinkles to its next, and how much longer it can be, in seconds. */
+const TWINKLE_EVERY = 12;
+const TWINKLE_SPREAD = 16;
 
 interface Point {
   x: number;
@@ -24,6 +30,9 @@ export interface Bulb {
   /** Which way it points, in radians. */
   angle: number;
   lit: boolean;
+  /** How long it is from one twinkle to the next, and how far into that it starts, in seconds. */
+  every: number;
+  start: number;
 }
 
 interface LightString {
@@ -33,7 +42,7 @@ interface LightString {
   bulbs: Bulb[];
 }
 
-/** The strings of lights that are always on the tree. Now and then a bulb goes out, and a tap lights it. */
+/** The strings of lights that are always on the tree. Each bulb twinkles in its own time. Now and then a bulb goes out, and a tap lights it. */
 export class Lights {
   strings: LightString[] = [];
   private nextOut: number;
@@ -61,12 +70,17 @@ export class Lights {
         from,
         to,
         sag,
-        bulbs: Array.from({ length: bulbs }, (_, j) => ({
-          color: COLORS[(i * 2 + j) % COLORS.length]!,
-          along: (j + 0.5 + (this.random() - 0.5) * 0.45) / bulbs,
-          angle: (this.random() - 0.5) * 2.2,
-          lit: true,
-        })),
+        bulbs: Array.from({ length: bulbs }, (_, j) => {
+          const every = TWINKLE_EVERY + this.random() * TWINKLE_SPREAD;
+          return {
+            color: COLORS[(i * 2 + j) % COLORS.length]!,
+            along: (j + 0.5 + (this.random() - 0.5) * 0.45) / bulbs,
+            angle: (this.random() - 0.5) * 2.2,
+            lit: true,
+            every,
+            start: this.random() * every,
+          };
+        }),
       };
     });
   }
@@ -79,6 +93,14 @@ export class Lights {
     if (bulbs.filter((bulb) => !bulb.lit).length >= MOST_OUT) return;
     const bulb = bulbs[Math.floor(this.random() * bulbs.length)];
     if (bulb) bulb.lit = false;
+  }
+
+  /** How bright a bulb is: 0 when it's out, and 1 when it's steady. As it twinkles it dims, then sparkles, then steadies. */
+  brightness({ lit, every, start }: Bulb): number {
+    if (!lit) return 0;
+    const through = ((this.time + start) % every) / TWINKLE_SECONDS;
+    if (through >= 1) return 1;
+    return 1 - TWINKLE * Math.sin(Math.PI * through) * Math.sin(2 * Math.PI * through);
   }
 
   /** Lights a bulb that's out near a point. Returns whether there was one. */
