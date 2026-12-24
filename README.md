@@ -13,7 +13,7 @@ You need Node.js 22.12 or later.
 - `npm install` fetches the libraries.
 - `npm run play` builds the game and serves it on port 4173, on this computer and to other devices on the same network. It prints both addresses.
 - `npm run dev` serves it on port 5173 and reloads as the code changes.
-- `npm test` tests the physics, the screen sizes, the clock, the radio, and the music.
+- `npm test` tests the physics, the screen sizes, the clock, the radio, the fire, the cat, what's outside the window, and the music.
 - `npm run build` puts the finished game in `dist/`, which any web server can host as it is.
 
 GitHub Actions publishes `main` to the address above whenever it's pushed.
@@ -29,6 +29,9 @@ TypeScript, with [PixiJS](https://pixijs.com) for drawing and [Planck](https://p
 - `src/room.ts`: the clock that can be set, and the floor lamp's dimmer.
 - `src/radio.ts`: the radio, with its volume and its stations.
 - `src/knob.ts`: a knob that's turned by dragging and switched by a tap, for the radio and the dimmer.
+- `src/wind.ts`: the wind outside, with its gusts.
+- `src/sleigh.ts`: when Santa's sleigh crosses the sky.
+- `src/hearth.ts`: the fire, which can be poked and fed, and the basket of logs beside it.
 - `src/cat.ts`: the cat on the armchair, which hears what lands on the floor.
 - `src/camera.ts`: which part of the room is on screen, and how it slides.
 - `src/banner.ts`: the ribbon that starts the game.
@@ -40,10 +43,12 @@ TypeScript, with [PixiJS](https://pixijs.com) for drawing and [Planck](https://p
 - `src/details.ts`: paints the wallpaper, the curtains, and everything that dresses the room for Christmas.
 - `src/strokes.ts`: brushes that several of them share, such as wood, knitting, and brass.
 - `src/cat-picture.ts`: paints the cat, and moves it.
+- `src/sleigh-picture.ts`: paints the sleigh and its reindeer, and moves them.
 - `src/lighting.ts`: lights the finished picture.
 - `src/view.ts`: puts the painted pieces together, and moves them with the simulation.
 - `src/sound.ts`: plays the radio and the fire, and makes a sound for each event with the Web Audio API.
 - `src/crackle.ts`: makes the sound of the fire, a loop of snaps and pops.
+- `src/purr.ts`: makes the sound of the cat's purring.
 - `src/main.ts`: connects them to the screen and to touches.
 
 ### The screen
@@ -82,7 +87,7 @@ A held present passes in front of everything and lands on top of whatever is in 
 - On firm wood, nothing, most of the time. After every three to six ornaments there's one surprise: another ornament falls, another hops to a different limb, or the whole tree shivers.
 - On the soft end of a limb, drawn paler, and half the time on the grumpy limb, there's always a small problem: the ornament slides off, or hops somewhere else, or another one falls.
 
-Each of these moves one ornament at most, and nothing happens unless something has just been hung. The first time the tree is finished, it gets its reward. A finished tree is left alone for a while, then lets one ornament go.
+Each of these moves one ornament at most, and nothing happens unless something has just been hung. The first time the tree is finished, it gets its reward. The tree card brings it again. The tree behaves itself while it's decorating itself, and once it's finished until its reward is over. After that, moving an ornament on a full tree can cause mischief like any other. A finished tree that's left alone for a while lets one ornament go.
 
 ### Music
 
@@ -102,9 +107,28 @@ The music plays from the radio on the mantel, which has a station for each song.
 
 A whole song takes a few seconds to decode, and then about 90 MB of memory, so only one is loaded at a time. Each song also has a short file with its first 20 seconds. `Sounds` in `src/sound.ts` keeps all of these ready, so a station plays as soon as the needle reaches it, and the whole song takes over once it has loaded.
 
+### The fire
+
+The fire never goes out. A tap on it is a poke: the log on top shifts, and sparks swirl up the chimney. A log can be dragged out of the basket on the hearth, which never runs out. Let go over the fire, it lands on the pile, and the fire flares, crackles more, and burns higher. Each log burns for three and a half minutes and lights the room further, and three make the fire as hot as it gets. A log let go anywhere else hops back into the basket. `Hearth` in `src/hearth.ts` keeps all of this, and `Fire` in `src/fire.ts` draws it.
+
+The fire won't have ornaments. `swallow()` in `src/sim.ts` takes in one that's let go in the opening, and a second later `digest()` spits it out on to the rug, with a puff of soot.
+
+### The cards
+
+Each Christmas card beside the chimney is a secret button. The smallest screens show the first three, and wider ones show them all:
+
+- Father Christmas brings his sleigh, at any time of day.
+- The cat wakes the cat.
+- The tree makes the tree decorate itself: every ornament that isn't on it flies up and hangs, with the star last, and the reward follows. `decorate()` in `src/sim.ts` does it.
+- The snowman brings a hard gust of wind.
+- The candles make the fire flare up.
+- The bell makes the tree shiver.
+
+On a screen that shows only part of the room, it slides to the tree when that's where the surprise is. `CARDS` in `src/layout.ts` says where they hang, and `surprises` in `src/main.ts` what each one does.
+
 ### The cat
 
-The cat on the armchair sleeps. The simulation's `hit` and `thud` events say where on the floor something landed, and `Cat` in `src/cat.ts` hears them, softer from further away. A soft one turns its ears. A louder one makes it look up at where it fell, and a crash makes it jump. Then it nods off again.
+The cat on the armchair sleeps. The simulation's `hit` and `thud` events say where on the floor something landed, and `Cat` in `src/cat.ts` hears them, softer from further away. A soft one turns its ears. A louder one makes it look up at where it fell, and a crash makes it jump. Then it nods off again, and purrs for a few seconds as it settles. When the fire spits out an ornament, it gives the player a long look.
 
 ### The picture
 
@@ -113,6 +137,12 @@ A Craftsman living room with a picture window behind the tree and a stone firepl
 Everything is painted in full daylight. `Lighting` then multiplies the picture by a second, coarser one of only the light: the daylight's colour, brightened around the fire, the floor lamp, the moon, and each bulb. Soft halos are added on top, and then the weave of a canvas.
 
 What's outside the window is painted in white, and tinted for the time of day.
+
+### Outside the window
+
+The snow falls on the wind. `Wind` in `src/wind.ts` is a light breeze, with a gust every so often that crosses the window from left to right. A gust carries the flakes along with it, brings more of them, and lifts powder off the hills. `Snowfall` in `src/outside.ts` draws them.
+
+After dark, Santa and his reindeer now and then fly across the sky in silhouette, past the moon if it's high enough. `Sleigh` in `src/sleigh.ts` says when: the first time after 20 to 45 seconds of darkness, and then every two to four minutes.
 
 ## Licence
 

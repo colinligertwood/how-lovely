@@ -52,6 +52,22 @@ describe("the cat", () => {
   });
 });
 
+test("the cat purrs for a few seconds once it settles, unless it's woken again", () => {
+  const cat = new Cat();
+  wait(cat, 5);
+  expect(cat.purr).toBe(0);
+  cat.wake();
+  wait(cat, 8.5);
+  expect(cat.purr).toBe(0);
+  wait(cat, 4);
+  expect(cat.purr).toBeGreaterThan(0.9);
+  cat.wake();
+  wait(cat, 0.5);
+  expect(cat.purr).toBeLessThan(0.01);
+  wait(cat, 25);
+  expect(cat.purr).toBe(0);
+});
+
 test("what misses the presents is heard where it lands on the floor", () => {
   const sim = new Sim(seeded(1));
   sim.fit(LEFT, RIGHT, 6.6);

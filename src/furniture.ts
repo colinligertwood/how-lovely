@@ -1,6 +1,6 @@
 import type { Sprite } from "pixi.js";
 import type { Screen } from "./interior";
-import { ARMCHAIR, FLOOR_LAMP, FOOTSTOOL, KNITTING, RACK, RADIO, RUG, SCUTTLE, SLIPPERS, STOCKINGS } from "./layout";
+import { ARMCHAIR, BASKET, FLOOR_LAMP, FOOTSTOOL, KNITTING, RACK, RADIO, RUG, SLIPPERS, STOCKINGS } from "./layout";
 import { around, css, mix, paint, type Pen } from "./paint";
 import { STATIONS } from "./radio";
 import { between, seeded } from "./random";
@@ -10,7 +10,6 @@ import { drawBow, drawHolly } from "./trimmings";
 const WALNUT = 0x7a4526;
 const VELVET = 0x3f6a4c;
 const BRASS = 0xc99537;
-const COPPER = 0xb0683a;
 const WINE = 0x8f2f35;
 const CREAM = 0xf1e4c6;
 
@@ -20,7 +19,7 @@ export function paintFurniture({ left, right, below }: Screen, sharpness: number
     drawLamp(pen, sharpness);
     drawRadio(pen, sharpness);
     drawStockings(pen, sharpness);
-    drawScuttle(pen, sharpness);
+    drawFirewood(pen, sharpness);
     drawRug(pen);
     drawArmchair(pen, sharpness);
     drawKnitting(pen, sharpness);
@@ -362,33 +361,7 @@ function drawKnitting(pen: Pen, sharpness: number) {
     drawBead(pen, side * 0.213, 0.665, 0.018, 0xc23a34);
   }
 
-  const bowl = new Path2D("M-.27 .33 C-.29 .18 -.24 .02 -.2 0 L.2 0 C.24 .02 .29 .18 .27 .33 Z");
-  shadowed(pen, sharpness, 0.09, 0.02, -0.02, () => {
-    pen.fillStyle = css(0x8a5e2c);
-    pen.fill(bowl);
-  });
-  inside(pen, bowl, () => {
-    const [rows, stakes] = [9, 15];
-    for (let row = 0; row < rows; row++) {
-      for (let i = 0; i < stakes; i++) {
-        const [wx, wy] = [-0.29 + (i * 0.58) / stakes, 0.012 + (row * 0.33) / rows];
-        const over = (row + i) % 2 === 0;
-        const tone = mix(0xb98848, over ? 0xffe0a0 : 0x3a2010, between(random, 0.12, 0.42));
-        drawLine(pen, `M${wx} ${wy} q.02 ${over ? 0.016 : -0.006} .04 0`, tone, 0.027);
-        drawLine(pen, `M${wx} ${wy + 0.008} q.02 ${over ? 0.016 : -0.006} .04 0`, 0xfff0c4, 0.005, over ? 0.45 : 0.1);
-      }
-    }
-    const round = pen.createLinearGradient(-0.27, 0, 0.27, 0);
-    round.addColorStop(0, css(0x24100a, 0.45));
-    round.addColorStop(0.35, css(0x24100a, 0));
-    round.addColorStop(1, css(0x24100a, 0.6));
-    pen.fillStyle = round;
-    pen.fillRect(-0.3, 0, 0.6, 0.35);
-  });
-  for (let i = 0; i < 20; i++) {
-    const wx = -0.275 + i * 0.0285;
-    drawLine(pen, `M${wx} .325 l.022 .022`, i % 2 ? 0xdcae68 : 0xa87434, 0.019);
-  }
+  drawWicker(pen, sharpness, new Path2D("M-.27 .33 C-.29 .18 -.24 .02 -.2 0 L.2 0 C.24 .02 .29 .18 .27 .33 Z"), 0.27, 0.33, 9, 15, random);
   // The scarf, over the rim.
   const scarf = new Path2D("M-.02 .4 C.06 .43 .12 .42 .17 .38 L.19 .12 C.13 .09 .07 .13 0 .1 Z");
   shadowed(pen, sharpness, 0.05, 0.01, -0.015, () => {
@@ -619,50 +592,78 @@ function drawTreats(pen: Pen, which: number) {
   }
 }
 
-/** A hammered copper bucket of coal, with a shovel in it. */
-function drawScuttle(pen: Pen, sharpness: number) {
+/** A willow basket of split logs, with a hooped handle. */
+function drawFirewood(pen: Pen, sharpness: number) {
   const random = seeded(173);
-  const { x, y } = SCUTTLE;
-  drawGround(pen, x, y + 0.02, 0.28);
+  const { x, y, half } = BASKET;
+  drawGround(pen, x, y + 0.02, half * 1.35);
   pen.save();
   pen.translate(x, y);
-  drawLine(pen, "M-.17 .3 C-.19 .56 .19 .56 .17 .3", 0x4a2412, 0.022);
-  drawLine(pen, "M-.17 .3 C-.19 .56 .19 .56 .17 .3", 0xe8a468, 0.008);
-  drawLine(pen, "M-.045 .492 L.045 .492", 0x5a3018, 0.038);
-  drawLine(pen, "M-.04 .5 L.04 .5", 0xb98050, 0.008, 0.8);
-  drawLine(pen, "M.06 .3 L.15 .6", 0x3a3236, 0.02);
-  drawLine(pen, "M.056 .3 L.146 .6", 0x9a9094, 0.006);
-  drawLine(pen, "M.125 .605 L.172 .592", 0x6e4426, 0.03);
-  drawOval(pen, 0x120d10, 0, 0.3, 0.17, 0.06);
-  for (let i = 0; i < 24; i++) {
-    const [cx, cy, size] = [between(random, -0.13, 0.13), 0.3 + between(random, -0.03, 0.05), between(random, 0.022, 0.04)];
-    pen.fillStyle = css(mix(0x1a1519, 0x4a444e, random() * 0.6));
-    pen.beginPath();
-    for (let k = 0; k < 6; k++) pen.lineTo(cx + Math.cos(k + random() * 0.6) * size, cy + Math.sin(k + random() * 0.6) * size * 0.8);
-    pen.fill();
-    drawLine(pen, `M${cx - size * 0.5} ${cy + size * 0.4} l${size * 0.7} ${size * 0.1}`, 0xc9c6d6, 0.004, 0.6);
+  drawLine(pen, "M-.2 .24 C-.22 .7 .22 .7 .2 .24", 0x4e3014, 0.034);
+  drawLine(pen, "M-.2 .24 C-.22 .7 .22 .7 .2 .24", 0xc99a58, 0.015, 0.85);
+  // The logs behind stand up, and the ones in front lie with their cut ends showing.
+  for (const [lx, top, lean, wide] of [[-0.1, 0.52, 0.16, 0.045], [0.09, 0.5, -0.2, 0.05], [0, 0.55, -0.03, 0.045]] as const) {
+    pen.save();
+    pen.translate(lx, 0.2);
+    pen.rotate(lean);
+    drawForm(pen, new Path2D(`M${-wide} 0 L${wide} 0 L${wide} ${top - 0.2} L${-wide} ${top - 0.2} Z`), 0x6f4a30, [-wide, 0, wide * 2, top - 0.2], random, { strokes: 26, angle: 1.55 });
+    pen.translate(0, top - 0.2);
+    pen.scale(1, 0.4);
+    drawCutEnd(pen, 0, 0, wide, random);
+    pen.restore();
   }
-  const pail = new Path2D("M-.185 .3 C-.17 .18 -.14 .08 -.13 0 L.13 0 C.14 .08 .17 .18 .185 .3 C.1 .245 -.1 .245 -.185 .3 Z");
-  shadowed(pen, sharpness, 0.08, 0.02, -0.02, () => {
-    pen.fillStyle = css(COPPER);
-    pen.fill(pail);
-  });
-  const metal = pen.createLinearGradient(-0.18, 0, 0.18, 0);
-  for (const [at, color] of [[0, 0x5a2a16], [0.22, 0xffc896], [0.36, 0xc87840], [0.62, 0x9a5228], [0.85, 0x5e2c14], [1, 0xb06a3a]] as const) metal.addColorStop(at, css(color));
-  pen.fillStyle = metal;
-  pen.fill(pail);
-  inside(pen, pail, () => {
-    for (let i = 0; i < 90; i++) {
-      const [cx, cy] = [between(random, -0.18, 0.18), between(random, 0, 0.29)];
-      drawOval(pen, random() < 0.5 ? 0xffe0bc : 0x3a180a, cx, cy, 0.012, 0.009, 0.2);
-    }
-    drawLine(pen, "M-.2 .06 Q0 .035 .2 .06", 0x4a200e, 0.012, 0.7);
-    drawLine(pen, "M-.2 .067 Q0 .042 .2 .067", 0xffd0a0, 0.005, 0.7);
-  });
-  drawLine(pen, "M-.185 .3 C-.1 .245 .1 .245 .185 .3", 0x5a2a16, 0.018);
-  drawLine(pen, "M-.185 .303 C-.1 .25 .1 .25 .185 .303", 0xffd0a0, 0.007);
-  for (const side of [-1, 1]) drawBead(pen, side * 0.17, 0.285, 0.014, 0xd99a62);
+  for (const [lx, ly, size] of [[-0.13, 0.32, 0.062], [0.005, 0.31, 0.07], [0.135, 0.325, 0.058], [-0.065, 0.415, 0.055], [0.07, 0.42, 0.06]] as const) {
+    shadowed(pen, sharpness, 0.03, 0.005, -0.01, () => drawOval(pen, 0x4a2c1c, lx, ly, size));
+    drawCutEnd(pen, lx, ly, size, random);
+  }
+  drawWicker(pen, sharpness, new Path2D(`M${-half} .29 C${-half - 0.01} .16 -.2 .02 -.17 0 L.17 0 C.2 .02 ${half + 0.01} .16 ${half} .29 Z`), half, 0.29, 8, 13, random);
   pen.restore();
+}
+
+/** The sawn end of a log, with its bark and its rings. */
+function drawCutEnd(pen: Pen, x: number, y: number, size: number, random: () => number) {
+  drawOval(pen, 0x4a2c1c, x, y, size);
+  drawOval(pen, 0xd9ab70, x, y, size * 0.86);
+  for (const ring of [0.68, 0.5, 0.32, 0.15]) {
+    pen.strokeStyle = css(0x8a5830, 0.65);
+    pen.lineWidth = size * 0.07;
+    pen.beginPath();
+    pen.ellipse(x + size * 0.05, y - size * 0.03, size * ring, size * ring * 0.94, 0, 0, Math.PI * 2);
+    pen.stroke();
+  }
+  const split = random() * Math.PI;
+  drawLine(pen, `M${x} ${y} l${Math.cos(split) * size * 0.75} ${Math.sin(split) * size * 0.75}`, 0x6a3f20, size * 0.08, 0.7);
+}
+
+/** The woven front of a willow basket, with a plaited rim. The basket's foot is at 0. */
+function drawWicker(pen: Pen, sharpness: number, bowl: Path2D, half: number, height: number, rows: number, stakes: number, random: () => number) {
+  shadowed(pen, sharpness, 0.09, 0.02, -0.02, () => {
+    pen.fillStyle = css(0x8a5e2c);
+    pen.fill(bowl);
+  });
+  inside(pen, bowl, () => {
+    const across = (half + 0.02) * 2;
+    for (let row = 0; row < rows; row++) {
+      for (let i = 0; i < stakes; i++) {
+        const [wx, wy] = [-across / 2 + (i * across) / stakes, 0.012 + (row * height) / rows];
+        const over = (row + i) % 2 === 0;
+        const tone = mix(0xb98848, over ? 0xffe0a0 : 0x3a2010, between(random, 0.12, 0.42));
+        drawLine(pen, `M${wx} ${wy} q.02 ${over ? 0.016 : -0.006} .04 0`, tone, 0.027);
+        drawLine(pen, `M${wx} ${wy + 0.008} q.02 ${over ? 0.016 : -0.006} .04 0`, 0xfff0c4, 0.005, over ? 0.45 : 0.1);
+      }
+    }
+    const round = pen.createLinearGradient(-half, 0, half, 0);
+    round.addColorStop(0, css(0x24100a, 0.45));
+    round.addColorStop(0.35, css(0x24100a, 0));
+    round.addColorStop(1, css(0x24100a, 0.6));
+    pen.fillStyle = round;
+    pen.fillRect(-half - 0.03, 0, half * 2 + 0.06, height + 0.02);
+  });
+  const plaits = Math.round((half * 2) / 0.0285);
+  for (let i = 0; i <= plaits; i++) {
+    const wx = -half - 0.005 + i * 0.0285;
+    drawLine(pen, `M${wx} ${height - 0.005} l.022 .022`, i % 2 ? 0xdcae68 : 0xa87434, 0.019);
+  }
 }
 
 /** The lampshade: half its width at the bottom and at the top, and how far they are from its middle. */

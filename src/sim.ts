@@ -14,6 +14,7 @@ import {
 import {
   BEADS,
   BEAD_GAP,
+  FIRE,
   HEARTH,
   LEAST_HEIGHT,
   LIMBS,
@@ -23,6 +24,7 @@ import {
   RADIO,
   SOFT_FROM,
   ROOM,
+  isInFire,
   limbShape,
   trunkTop,
   trunkX,
@@ -52,8 +54,25 @@ const FIRST_ALONE = 1.3;
 const CASCADE = 1.5;
 const STAR_ALONE = 1.4;
 
+/** How long an ornament takes to disappear into the fire, how long it is before it's spat out, and how long it takes to come out, in seconds. */
+const GULP = 0.35;
+const SPIT_AFTER = 1;
+const SPIT = 0.25;
+/** How much later each bead of a garland goes in than the one before, in seconds. */
+const SLURP = 0.03;
+/** Where in the fire ornaments go. */
+const MOUTH = new Vec2(FIRE.x, FIRE.bottom + 0.4);
+
+/** While the tree decorates itself: how long each ornament takes to fly up, and how long it is from one to the next, in seconds. */
+const RISE_SECONDS = 1.2;
+const RISE_GAP = 0.13;
+/** How much later each bead of a garland flies up than the one before, in seconds. */
+const BEAD_LATER = 0.025;
+
 /** How long a finished tree is left alone, in seconds. */
 const ADMIRE_SECONDS = 14;
+/** How long the tree behaves itself for its reward, in seconds. */
+const REWARD_SECONDS = 11.5;
 
 /** The outlines of the ornaments that aren't round, for one with a radius of 1. */
 const OUTLINES: Partial<Record<Kind, [number, number][]>> = {
@@ -123,6 +142,23 @@ interface Hold {
   was: { seat: Seat; local: Vec2 } | null;
 }
 
+/** An ornament that's in the fire, or on its way in or out. */
+interface Swallowed {
+  since: number;
+  /** Where each of its bodies was let go. */
+  from: Vec2[];
+  isOut: boolean;
+}
+
+/** An ornament on its way up to the tree, as the tree decorates itself. */
+interface Rise {
+  since: number;
+  /** Where each of its bodies was, and how far round. */
+  from: { point: Vec2; angle: number }[];
+  /** Where it will hang, with the place on the limb. */
+  places: { body: Body; spot: Spot; local: Vec2 | null }[];
+}
+
 interface Flight {
   piece: Piece;
   body: Body;
@@ -131,7 +167,7 @@ interface Flight {
   lands: number;
 }
 
-/** `floorAt` is where on the floor something landed, or null if it landed on something else. `full` comes only the first time the tree is finished. */
+/** `floorAt` is where on the floor something landed, or null if it landed on something else. `full` comes the first time the tree is finished, and each time after it decorates itself. */
 export type SimEvent =
   | { type: "hang"; kind: Kind; size: number }
   | { type: "hit"; kind: Kind; size: number; strength: number; floorAt: number | null }
@@ -145,6 +181,8 @@ export type SimEvent =
   | { type: "shake"; inside: Inside; strength: number }
   | { type: "thud"; strength: number; floorAt: number | null }
   | { type: "bulb" }
+  | { type: "gulp" }
+  | { type: "spit" }
   | { type: "full" };
 
 /**
@@ -163,6 +201,8 @@ export class Sim {
   private readonly hangs: Hang[] = [];
   private readonly holds = new Map<number, Hold>();
   private readonly flights: Flight[] = [];
+  private readonly swallowed = new Map<Piece, Swallowed>();
+  private readonly rising = new Map<Piece, Rise>();
   /** Ornaments falling through the tree: when each started, and the limbs it has bounced off. */
   private readonly falling = new Map<Body, { since: number; passed: Set<Body>; clinked: Set<Body> }>();
   private readonly pieceOf = new Map<Body, Piece>();
@@ -181,6 +221,13 @@ export class Sim {
   private finishedAt: number | null = null;
   /** Whether the tree has been finished before. */
   private wasFull = false;
+  /** When its reward is over. */
+  private rewardedUntil = 0;
+  /** Whether the tree is decorating itself, and when the next ornament goes up. */
+  private decorating = false;
+  private nextRiseAt = 0;
+  /** Whether finishing the tree is to be celebrated even if it has been before. */
+  private celebrates = false;
   /** How many more ornaments can be hung on firm wood before the tree gets up to something. */
   private patience: number;
 
@@ -218,6 +265,15 @@ export class Sim {
 
   isHeld(piece: Piece): boolean {
     return [...this.holds.values()].some((hold) => hold.piece === piece);
+  }
+
+  /** How far into the fire an ornament's body is, from 0 to 1. */
+  depth(piece: Piece, body: Body): number {
+    const inside = this.swallowed.get(piece);
+    if (!inside) return 0;
+    const time = this.time - inside.since;
+    if (inside.isOut) return Math.max(1 - (time - SPIT_AFTER) / SPIT, 0);
+    return Math.min(Math.max(time - piece.bodies.indexOf(body) * SLURP, 0) / GULP, 1);
   }
 
   private get onTree(): Hang[] {
@@ -291,6 +347,8 @@ export class Sim {
     this.springLimbs();
     this.slideHooks();
     this.twirl();
+    this.digest();
+    this.raise();
     this.presents.step();
     this.world.step(STEP, 8, 4);
     this.land();
@@ -313,7 +371,7 @@ export class Sim {
     const present = this.presents.at(point);
     let best: { piece: Piece; body: Body; distance: number } | null = null;
     for (const piece of this.pieces) {
-      if (this.isHeld(piece)) continue;
+      if (this.isHeld(piece) || this.swallowed.has(piece) || this.rising.has(piece)) continue;
       for (const body of piece.bodies) {
         const distance = Vec2.distance(body.getPosition(), point) - piece.plan.radius;
         if (distance < (present ? 0 : 0.3) && (!best || distance < best.distance)) best = { piece, body, distance };
@@ -359,7 +417,7 @@ export class Sim {
     hold.body.setAwake(true);
   }
 
-  /** Lets go of what's held: onto the tree if it's over it, otherwise it drops. A tap leaves it where it was. */
+  /** Lets go of what's held: onto the tree if it's over it, into the fire if it's over that, and otherwise it drops. A tap leaves it where it was. */
   release(id: number) {
     this.presents.release(id);
     const hold = this.holds.get(id);
@@ -370,6 +428,7 @@ export class Sim {
     const tapped = this.time - hold.since < TAP_SECONDS && hold.moved < TAP_REACH;
     if (tapped && hold.was) this.putBack(hold.piece, hold.body, hold.was);
     else if (spot) this.placed(this.attach(hold.piece, hold.body, spot));
+    else if (isInFire(hold.body.getPosition()) && !this.hangs.some(({ piece }) => piece === hold.piece)) this.swallow(hold.piece);
     else this.fall(hold.body, hold.piece);
   }
 
@@ -402,38 +461,120 @@ export class Sim {
   dress() {
     this.onShow = true;
     const taken: Vec2[] = [];
-    const clearance = (point: Vec2) => Math.min(...taken.map((other) => Vec2.distance(point, other)), Infinity);
-    /** The clearest of some places on the firm part of the limbs, and near a point when there is one. */
-    const place = (near?: Vec2): { limb: Limb; point: Vec2 } => {
-      const places = Array.from({ length: 60 }, () => {
-        const limb = this.pick(this.limbs)!;
-        const { dir, length } = limb.plan;
-        const point = limb.body.getWorldPoint({ x: dir * length * (0.15 + this.random() * 0.6), y: 0 });
-        const isInside = this.withinSides(point.x, 0.3) === point.x;
-        const room = near ? -Math.abs(Vec2.distance(point, near) - 1.2) : clearance(point);
-        return { limb, point, room: isInside ? room : -Infinity };
-      });
-      return places.reduce((a, b) => (b.room > a.room ? b : a));
-    };
     const largestFirst = [...this.pieces].sort((a, b) => b.plan.radius - a.plan.radius);
     for (const piece of largestFirst) {
-      if (piece.plan.kind === "star") {
-        this.gather(piece, this.topPoint);
-        this.attach(piece, piece.bodies[0]!, { on: "top", point: this.topPoint });
-        continue;
-      }
-      // A garland is hooked on at both ends and in the middle.
-      const bodies = piece.plan.kind === "garland" ? [0, BEADS / 2, BEADS - 1].map((i) => piece.bodies[i]!) : piece.bodies;
-      let last: Vec2 | undefined;
-      for (const body of bodies) {
-        const { limb, point } = place(last);
-        if (!last) this.gather(piece, point);
-        this.attach(piece, body, { on: "limb", limb, point });
-        if (bodies.length === 1) taken.push(point);
-        last = point;
+      let isGathered = false;
+      for (const { body, spot } of this.placesFor(piece, taken)) {
+        if (!isGathered) this.gather(piece, spot.point);
+        isGathered = true;
+        this.attach(piece, body, spot);
+        if (spot.on === "limb" && piece.plan.kind !== "garland") taken.push(spot.point);
       }
     }
     this.events = [];
+  }
+
+  /**
+   * The tree decorates itself: every ornament that isn't on it flies up and hangs, with the star
+   * last. A `full` event always follows, and comes at once if the tree is already finished.
+   */
+  decorate() {
+    if (this.onShow || this.decorating) return;
+    if (this.isFull) {
+      this.celebrate();
+      return;
+    }
+    this.decorating = this.celebrates = true;
+    this.nextRiseAt = this.time + 0.5;
+    for (const hang of this.hangs) hang.sliding = 0;
+    this.shiver();
+  }
+
+  /** While the tree is decorating itself, sends up the next ornament when it's time, and moves the ones on their way. */
+  private raise() {
+    for (const [piece, rise] of this.rising) this.carryUp(piece, rise);
+    if (!this.decorating) return;
+    if (this.isFull) {
+      this.decorating = false;
+      return;
+    }
+    if (this.time < this.nextRiseAt) return;
+    const onTree = new Set(this.onTree.map((hang) => hang.piece));
+    const left = this.pieces.filter((piece) => !onTree.has(piece));
+    const isFree = (piece: Piece) =>
+      !this.rising.has(piece) && !this.swallowed.has(piece) && !this.isHeld(piece) && !this.flights.some((flight) => flight.piece === piece);
+    const next = left
+      .filter((piece) => isFree(piece) && (piece.plan.kind !== "star" || left.length === 1))
+      .reduce<Piece | null>((best, piece) => (best && best.plan.radius >= piece.plan.radius ? best : piece), null);
+    if (!next) return;
+    this.nextRiseAt = this.time + RISE_GAP;
+    const taken = [...this.onTree.map(({ joint }) => joint.getAnchorB()), ...[...this.rising.values()].flatMap(({ places }) => places.map(({ spot }) => spot.point))];
+    for (const hang of this.hangs.filter((h) => h.piece === next)) this.unhook(hang);
+    this.rising.set(next, {
+      since: this.time,
+      from: next.bodies.map((body) => ({ point: Vec2.clone(body.getPosition()), angle: Math.atan2(Math.sin(body.getAngle()), Math.cos(body.getAngle())) })),
+      places: [...this.placesFor(next, taken)].map(({ body, spot }) => ({
+        body,
+        spot,
+        local: spot.on === "limb" ? Vec2.clone(spot.limb.body.getLocalPoint(spot.point)) : null,
+      })),
+    });
+    for (const body of next.bodies) {
+      this.falling.delete(body);
+      this.setMode(body, next, "flying");
+    }
+  }
+
+  /** Moves an ornament along its way up to the tree, and hangs it when it's there. */
+  private carryUp(piece: Piece, { since, from, places }: Rise) {
+    // The limbs move, so where it's going does too.
+    for (const { spot, local } of places) spot.point = spot.on === "limb" && local ? Vec2.clone(spot.limb.body.getWorldPoint(local)) : this.topPoint;
+    const { kind, radius } = piece.plan;
+    const above = { bird: radius + 0.05, star: radius * 0.75, garland: 0 }[kind as string] ?? -piece.hook.y;
+    const hooks = places.map(({ body, spot }) => ({ i: piece.bodies.indexOf(body), point: spot.point }));
+    piece.bodies.forEach((body, i) => {
+      const { point, angle } = from[i]!;
+      const part = Math.min(Math.max((this.time - since - i * BEAD_LATER) / RISE_SECONDS, 0), 1);
+      const eased = part ** 2 * (3 - 2 * part);
+      const end = Vec2.add(betweenHooks(hooks, i), { x: 0, y: above });
+      const arc = { x: 0, y: 1.6 * eased * (1 - eased) };
+      body.setPosition(Vec2.add(Vec2.add(point, Vec2.mul(Vec2.sub(end, point), eased)), arc));
+      body.setAngle(angle * (1 - eased));
+      body.setLinearVelocity({ x: 0, y: 0 });
+      body.setAngularVelocity(0);
+    });
+    if (this.time - since < RISE_SECONDS + (piece.bodies.length - 1) * BEAD_LATER) return;
+    this.rising.delete(piece);
+    for (const body of piece.bodies) this.setMode(body, piece, "loose");
+    for (const { body, spot } of places) this.attach(piece, body, spot);
+  }
+
+  /**
+   * Where an ornament could hang, well clear of the places that are taken: the clearest of some
+   * places on the firm part of the limbs. The star goes on the top, and a garland is hooked on at
+   * both ends and in the middle.
+   */
+  private *placesFor(piece: Piece, taken: Vec2[]): Generator<{ body: Body; spot: Spot }> {
+    const { bodies, plan } = piece;
+    if (plan.kind === "star") {
+      yield { body: bodies[0]!, spot: { on: "top", point: this.topPoint } };
+      return;
+    }
+    const clearance = (point: Vec2) => Math.min(...taken.map((other) => Vec2.distance(point, other)), Infinity);
+    let last: Vec2 | undefined;
+    for (const body of plan.kind === "garland" ? [0, BEADS / 2, BEADS - 1].map((i) => bodies[i]!) : bodies) {
+      const places = Array.from({ length: 60 }, () => {
+        const limb = this.pick(this.limbs)!;
+        const { dir, length } = limb.plan;
+        const point = Vec2.clone(limb.body.getWorldPoint({ x: dir * length * (0.15 + this.random() * 0.6), y: 0 }));
+        const isInside = this.withinSides(point.x, 0.3) === point.x;
+        const room = last ? -Math.abs(Vec2.distance(point, last) - 1.2) : clearance(point);
+        return { limb, point, room: isInside ? room : -Infinity };
+      });
+      const { limb, point } = places.reduce((a, b) => (b.room > a.room ? b : a));
+      yield { body, spot: { on: "limb", limb, point } };
+      last = point;
+    }
   }
 
   /** One ornament lets go of a dressed tree. Then the tree shivers, and all the rest come down, with the star last. */
@@ -466,6 +607,36 @@ export class Sim {
       body.setPosition({ x: point.x, y: point.y - (i % 2) * 0.2 });
       body.setLinearVelocity({ x: 0, y: 0 });
     });
+  }
+
+  private swallow(piece: Piece) {
+    for (const body of piece.bodies) this.setMode(body, piece, "held");
+    this.swallowed.set(piece, { since: this.time, from: piece.bodies.map((body) => Vec2.clone(body.getPosition())), isOut: false });
+    this.emit({ type: "gulp" });
+  }
+
+  /** The fire takes in the ornaments that are dropped in it, and after a moment spits each one out on to the rug. */
+  private digest() {
+    for (const [piece, inside] of this.swallowed) {
+      const time = this.time - inside.since;
+      if (inside.isOut) {
+        if (time > SPIT_AFTER + SPIT) this.swallowed.delete(piece);
+        continue;
+      }
+      const isDone = time > SPIT_AFTER;
+      const speed = { x: (this.random() < 0.5 ? -1 : 1) * (0.5 + this.random() * 1.1), y: 2.6 + this.random() * 0.8 };
+      piece.bodies.forEach((body, i) => {
+        const from = inside.from[i]!;
+        const depth = this.depth(piece, body);
+        body.setPosition(Vec2.add(from, Vec2.mul(Vec2.sub(MOUTH, from), depth)));
+        body.setLinearVelocity(isDone ? { x: speed.x + (this.random() - 0.5) * 0.2, y: speed.y } : { x: 0, y: 0 });
+        body.setAngularVelocity(isDone ? -speed.x * 7 : 5 * depth);
+        if (isDone) this.setMode(body, piece, "loose");
+      });
+      if (!isDone) continue;
+      inside.isOut = true;
+      this.emit({ type: "spit" });
+    }
   }
 
   private spotFor(hold: Hold): Spot | null {
@@ -595,7 +766,7 @@ export class Sim {
    */
   private placed(hang: Hang) {
     const { seat, limb, piece } = hang;
-    if (this.isFull || seat.on === "rack") return;
+    if (this.isGood || seat.on === "rack") return;
     // An icicle weighs too little for the soft end to notice.
     const tip = seat.on === "limb" && piece.plan.kind !== "icicle" && hang.along / seat.limb.plan.length > SOFT_FROM;
     const soft = tip || (seat.on === "limb" && seat.limb.plan.grumpy && this.random() < 0.5);
@@ -612,7 +783,7 @@ export class Sim {
   }
 
   private softProblem(hang: Hang) {
-    if (this.isFull || !this.hangs.includes(hang)) return;
+    if (this.isGood || !this.hangs.includes(hang)) return;
     const choice = this.random();
     if (choice < 0.35) this.slideOff(hang);
     else if (choice < 0.7) this.hop(hang);
@@ -620,7 +791,7 @@ export class Sim {
   }
 
   private surprise(cause: Hang) {
-    if (this.isFull) return;
+    if (this.isGood) return;
     const choice = this.random();
     if (choice < 0.6) {
       this.dropOne(cause);
@@ -676,24 +847,36 @@ export class Sim {
   }
 
   /** Every limb ripples, from the bottom to the top, and nothing falls. */
-  private shiver() {
+  shiver() {
     this.emit({ type: "shiver" });
     this.limbs.forEach((limb, i) => this.after(i * 0.03, () => this.kick(limb, 0.4)));
+  }
+
+  private celebrate() {
+    this.wasFull = true;
+    this.celebrates = false;
+    this.rewardedUntil = this.time + REWARD_SECONDS;
+    this.emit({ type: "full" });
+  }
+
+  /** Whether the tree is behaving itself: while it's decorating itself, and once it's finished, until its reward is over. */
+  private get isGood(): boolean {
+    return this.decorating || (this.isFull && (!this.wasFull || this.celebrates || this.time < this.rewardedUntil));
   }
 
   /** A finished tree is left to be admired, then one ornament lets go. */
   private admire() {
     if (!this.isFull || this.onShow) {
       this.finishedAt = null;
+      this.rewardedUntil = 0;
       return;
     }
     if (this.finishedAt !== null) return;
     const finished = this.time;
     this.finishedAt = finished;
     this.after(1.2, () => {
-      if (this.wasFull || this.finishedAt !== finished) return;
-      this.wasFull = true;
-      this.emit({ type: "full" });
+      if ((this.wasFull && !this.celebrates) || this.finishedAt !== finished) return;
+      this.celebrate();
     });
     this.after(ADMIRE_SECONDS, () => {
       if (this.finishedAt !== finished) return;
@@ -965,4 +1148,13 @@ export class Sim {
     }
     return { plan, bodies, hook: new Vec2(0, 0), turn: 0, twirl: 0 };
   }
+}
+
+/** Where a bead of a garland goes, on one of its hooks or in the sag between two. */
+function betweenHooks(hooks: { i: number; point: Vec2 }[], i: number): Vec2 {
+  const after = hooks.findIndex((hook) => hook.i >= i);
+  const [a, b] = [hooks[Math.max(after - 1, 0)]!, hooks[after]!];
+  if (b.i === i) return b.point;
+  const part = (i - a.i) / (b.i - a.i);
+  return Vec2.add(Vec2.add(a.point, Vec2.mul(Vec2.sub(b.point, a.point), part)), { x: 0, y: -1.6 * part * (1 - part) });
 }

@@ -1,7 +1,9 @@
 import { crackling } from "./crackle";
 import type { Turn } from "./knob";
+import type { HearthEvent } from "./hearth";
 import type { Inside, Kind } from "./layout";
 import loops from "./music.json";
+import { purring } from "./purr";
 import { type Radio, type Song, STATIONS, USUAL_VOLUME } from "./radio";
 import type { SimEvent } from "./sim";
 
@@ -9,6 +11,9 @@ import type { SimEvent } from "./sim";
 const MUSIC_VOLUME = 0.5;
 const EFFECTS_VOLUME = 0.45;
 const FIRE_VOLUME = 0.12;
+/** What a fire at its hottest adds. */
+const BLAZE_VOLUME = 0.17;
+const PURR_VOLUME = 0.2;
 /** Between two stations, with the radio at its usual volume. */
 const STATIC_VOLUME = 0.035;
 /** How long the radio stays on a station before its whole song loads. */
@@ -30,6 +35,8 @@ export class Sounds {
   private readonly out = this.context.createGain();
   private readonly music = this.context.createGain();
   private readonly betweenStations = this.context.createGain();
+  private readonly blaze = this.context.createGain();
+  private readonly purrs = this.context.createGain();
   private readonly hiss = this.makeHiss();
   /** What the radio is tuned to, and its recordings that are playing. */
   private song: Song | null = null;
@@ -49,6 +56,7 @@ export class Sounds {
     this.music.connect(this.context.destination);
     this.startStatic();
     this.startFire();
+    this.startPurr();
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) void this.context.suspend();
       else void this.context.resume();
@@ -72,6 +80,16 @@ export class Sounds {
     const clear = song === this.song ? reception : 0;
     this.glide(this.music.gain, MUSIC_VOLUME * loudness * clear ** 2);
     this.glide(this.betweenStations.gain, STATIC_VOLUME * loudness * (this.isLoading ? 1 : 1 - clear));
+  }
+
+  /** Sets how hot the fire is, from 0 to 1. A hotter one crackles more. */
+  warm(heat: number) {
+    this.glide(this.blaze.gain, BLAZE_VOLUME * Math.round(heat * 20) * 0.05);
+  }
+
+  /** Sets how loudly the cat purrs, from 0 to 1. */
+  purr(loudness: number) {
+    this.glide(this.purrs.gain, PURR_VOLUME * loudness);
   }
 
   /** Moves a volume smoothly to a new setting. */
@@ -175,18 +193,35 @@ export class Sounds {
     noise.start();
   }
 
-  /** Loops the fire's crackling, which the radio doesn't change. */
+  /** Loops the fire's crackling, which the radio doesn't change. A second copy, from another place in the loop, is for a hotter fire. */
   private startFire() {
     const { context } = this;
     const samples = crackling(context.sampleRate);
-    const fire = context.createBufferSource();
-    fire.buffer = context.createBuffer(1, samples.length, context.sampleRate);
-    fire.buffer.copyToChannel(samples, 0);
-    fire.loop = true;
-    const volume = context.createGain();
-    volume.gain.value = FIRE_VOLUME;
-    fire.connect(volume).connect(context.destination);
-    fire.start();
+    const buffer = context.createBuffer(1, samples.length, context.sampleRate);
+    buffer.copyToChannel(samples, 0);
+    const usual = context.createGain();
+    usual.gain.value = FIRE_VOLUME;
+    this.blaze.gain.value = 0;
+    for (const [volume, from] of [[usual, 0], [this.blaze, buffer.duration / 3]] as const) {
+      const fire = context.createBufferSource();
+      fire.buffer = buffer;
+      fire.loop = true;
+      fire.connect(volume).connect(context.destination);
+      fire.start(0, from);
+    }
+  }
+
+  /** Loops the cat's purring, which is silent until `purr()` turns it up. */
+  private startPurr() {
+    const { context } = this;
+    const samples = purring(context.sampleRate);
+    const cat = context.createBufferSource();
+    cat.buffer = context.createBuffer(1, samples.length, context.sampleRate);
+    cat.buffer.copyToChannel(samples, 0);
+    cat.loop = true;
+    this.purrs.gain.value = 0;
+    cat.connect(this.purrs).connect(context.destination);
+    cat.start();
   }
 
   /** The floor lamp's dimmer. */
@@ -197,12 +232,22 @@ export class Sounds {
     this.thump(160, 0.05, 0.2);
   }
 
+  /** A card, flicked with a finger. */
+  flick() {
+    this.noise(2600, 0.035, 0.25, 0, 1200);
+  }
+
+  /** The cat, as it's woken. */
+  chirrup() {
+    this.voice([390, 470, 620, 560], 0.32, 1700, 0.1);
+  }
+
   /** The clock's works, as its hands are turned. */
   tick() {
     this.ring(2300, [1, 1.7], 0.025, 0.05);
   }
 
-  play(event: SimEvent) {
+  play(event: SimEvent | HearthEvent) {
     if (!this.isOn) return;
     switch (event.type) {
       case "hang":
@@ -232,7 +277,38 @@ export class Sounds {
         return this.thump(95, 0.12, 0.1 + event.strength * 0.3);
       case "bulb":
         return this.ring(1760, [1, 2.7], 0.25, 0.08);
+      case "poke":
+        this.knock(190, 0.3);
+        this.noise(620, 0.05, 0.5, 0.07);
+        return this.snaps(8, 0.5);
+      case "blaze":
+        return this.snaps(26, 1.4);
+      case "feed":
+        this.thump(85, 0.14, 0.45);
+        this.knock(150, 0.35);
+        return this.snaps(20, 1.6);
+      case "basket":
+        this.knock(230, 0.3);
+        return this.knock(270, 0.18, 0.09);
+      case "gulp":
+        return this.whistle(620, 170, 0.32, 0.12);
+      case "spit":
+        // A pop of the lips, "too", and a cough.
+        this.thump(240, 0.06, 0.4);
+        this.noise(1300, 0.05, 0.6);
+        this.whistle(430, 980, 0.17, 0.14, 0.03);
+        return this.noise(380, 0.22, 0.4, 0.2, 170);
     }
+  }
+
+  /** Wood on wood. */
+  private knock(pitch: number, volume: number, delay = 0) {
+    this.ring(pitch, [1, 2.3, 3.9], 0.08, volume, delay);
+  }
+
+  /** Sparks snapping, most of them at the start. */
+  private snaps(count: number, seconds: number) {
+    for (let i = 0; i < count; i++) this.noise(1800 + Math.random() * 3600, 0.014, 0.15 + Math.random() * 0.35, Math.random() ** 2 * seconds);
   }
 
   /** What's inside a present, from a gentle shake to a hard one of 1. */

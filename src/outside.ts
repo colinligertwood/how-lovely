@@ -2,6 +2,7 @@ import { Container, Sprite } from "pixi.js";
 import { windowPlace } from "./layout";
 import { around, css, mix, paint, softCircle, type Area, type Pen } from "./paint";
 import { between, seeded } from "./random";
+import type { Wind } from "./wind";
 
 /** What can be seen through the window, for a room of a height. */
 const viewArea = (height: number): Area => {
@@ -219,34 +220,88 @@ interface Flake {
   y: number;
   size: number;
   fall: number;
+  /** Whether it's only in the air during a gust. */
+  isBlown: boolean;
 }
 
-/** Snow that drifts down past the window, in white, to be coloured for the time of day. */
+/** Powder that a gust lifts off the hills. */
+interface Wisp {
+  sprite: Sprite;
+  x: number;
+  /** How far above the snow it is. */
+  above: number;
+  wide: number;
+}
+
+/** How far outside the window the snow goes before it comes round to the other side, in metres. */
+const MARGIN = 0.15;
+const WISPS = 16;
+
+/** Snow that falls past the window on the wind, in white, to be coloured for the time of day. */
 export class Snowfall {
   readonly shape = new Container();
   private readonly area: Area;
   private readonly flakes: Flake[];
+  private readonly wisps: Wisp[];
+  private time = 0;
 
-  constructor(height: number, sharpness: number) {
-    this.area = viewArea(height);
-    const { left, right, bottom, top } = this.area;
+  constructor(
+    private readonly height: number,
+    sharpness: number,
+  ) {
+    const { left, right, bottom, top } = viewArea(height);
+    this.area = { left: left - MARGIN, right: right + MARGIN, bottom: bottom - MARGIN, top: top + MARGIN };
     const random = seeded(19);
     const { texture } = softCircle(Math.max(sharpness * 0.05, 8), 0xffffff);
-    this.flakes = Array.from({ length: Math.round((right - left) * (top - bottom) * 5) }, () => {
+    const add = () => {
       const sprite = this.shape.addChild(new Sprite(texture));
       sprite.anchor.set(0.5);
+      return sprite;
+    };
+    this.wisps = Array.from({ length: WISPS }, () => ({
+      sprite: add(),
+      x: between(random, left, right),
+      above: between(random, -0.3, 0.12),
+      wide: between(random, 0.7, 1.5),
+    }));
+    this.flakes = Array.from({ length: Math.round((right - left) * (top - bottom) * 8) }, (_, i) => {
       const size = between(random, 0.03, 0.075);
-      return { sprite, x: between(random, left, right), y: between(random, bottom, top), size, fall: 0.1 + size * 3.2 };
+      return { sprite: add(), x: between(random, left, right), y: between(random, bottom, top), size, fall: 0.1 + size * 3.2, isBlown: i % 8 > 4 };
     });
   }
 
-  draw(time: number) {
+  draw(seconds: number, wind: Wind) {
+    this.time += seconds;
+    const { time } = this;
     const { left, right, bottom, top } = this.area;
-    this.flakes.forEach(({ sprite, x, y, size, fall }, i) => {
-      const down = (top - y + time * fall) % (top - bottom);
-      const across = (x - left + time * 0.05 + 0.07 * Math.sin(time * 0.8 + i)) % (right - left);
-      sprite.position.set(left + across, top - down);
-      sprite.scale.set(size / sprite.texture.width);
+    this.flakes.forEach((flake, i) => {
+      const { sprite, size, fall, isBlown } = flake;
+      const gust = wind.gusting(flake.x - left);
+      // The larger ones are nearer, so they pass faster. A gust tumbles them all up and down.
+      const near = 0.55 + size * 9;
+      const vx = wind.speed(flake.x - left) * near + 0.056 * Math.cos(time * 0.8 + i);
+      const vy = -fall * (1 + 0.5 * gust) + 0.75 * gust * Math.sin(time * 3.1 + i * 1.7 + flake.x * 1.4);
+      flake.x = wrap(flake.x + vx * seconds, left, right);
+      flake.y = wrap(flake.y + vy * seconds, bottom, top);
+      sprite.position.set(flake.x, flake.y);
+      const width = size / sprite.texture.width;
+      sprite.scale.set(width * (1 + 1.6 * gust), width * (1 - 0.25 * gust));
+      sprite.rotation = Math.atan2(vy, vx) * Math.min(gust * 3, 1);
+      sprite.alpha = isBlown ? Math.min(gust * 1.6, 1) : 1;
     });
+    for (const wisp of this.wisps) {
+      const { sprite, above, wide } = wisp;
+      const gust = wind.gusting(wisp.x - left);
+      wisp.x = wrap(wisp.x + wind.speed(wisp.x - left) * 1.15 * seconds, left - wide / 2, right + wide / 2);
+      sprite.position.set(wisp.x, hill(wisp.x, this.height) + above + 0.12 * gust);
+      sprite.scale.set((wide * (0.7 + 0.5 * gust)) / sprite.texture.width, (0.2 * (0.6 + 0.8 * gust)) / sprite.texture.width);
+      sprite.alpha = 0.6 * gust;
+    }
   }
+}
+
+/** Brings a number that has gone past either end back in at the other. */
+function wrap(value: number, least: number, most: number): number {
+  const span = most - least;
+  return least + ((((value - least) % span) + span) % span);
 }

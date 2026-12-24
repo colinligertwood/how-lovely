@@ -10,10 +10,17 @@ const EARSHOT = 9;
 /** How fast it jumps, and how fast it's pulled back down, in metres and seconds. */
 const JUMP = 1.5;
 const FALL = 9;
+/** When it starts to purr after it settles down, and when it stops, in seconds. */
+const PURRS_FROM = 0.7;
+const PURRS_UNTIL = 5.5;
+/** How long it's awake for when it's woken, in seconds. */
+const WIDE_AWAKE = 9;
+/** How long it stares at whoever is watching. */
+const STARE_SECONDS = 2;
 
 const clamp = (value: number, least = 0, most = 1) => Math.min(Math.max(value, least), most);
 
-/** The cat on the armchair. It sleeps, and looks up when something lands on the floor. */
+/** The cat on the armchair. It sleeps, looks up when something lands on the floor, and purrs as it settles down again. */
 export class Cat {
   /** How far its head is up, from 0, asleep, to 1. */
   head = 0;
@@ -23,11 +30,18 @@ export class Cat {
   look = 0;
   /** How high it has jumped off the chair, in metres. */
   height = 0;
+  /** How loudly it's purring, from 0 to 1. */
+  purr = 0;
   private time = 0;
   private awakeUntil = 0;
   private startledAt = -Infinity;
   private twitchedAt = -Infinity;
   private heardAt = 0;
+  private staresFrom = -Infinity;
+  private wokenAt = -Infinity;
+  /** When it last settled down, or null while it's awake or before it has ever woken. */
+  private settledAt: number | null = null;
+  private wasAwake = false;
 
   /** How far its chest is out, from -1 to 1. */
   get breath(): number {
@@ -43,7 +57,24 @@ export class Cat {
   /** How far open its eyes are, from 0 to 1. It blinks now and then. */
   get eyes(): number {
     const isBlinking = this.fright < 0.1 && this.time % 3.1 < 0.13;
-    return isBlinking ? 0 : clamp((this.head - 0.3) / 0.4);
+    const lids = this.isStaring ? 0.5 : 1;
+    return isBlinking ? 0 : clamp((this.head - 0.3) / 0.4) * lids;
+  }
+
+  private get isStaring(): boolean {
+    return this.time >= this.staresFrom && this.time < this.staresFrom + STARE_SECONDS;
+  }
+
+  /** Wakes it. It looks around the room for a while before it goes back to sleep. */
+  wake() {
+    this.wokenAt = this.twitchedAt = this.time;
+    this.awakeUntil = Math.max(this.awakeUntil, this.time + WIDE_AWAKE);
+    this.heardAt = 0;
+  }
+
+  /** After a delay, in seconds, it gives whoever is watching a long look. */
+  stare(delay: number) {
+    this.staresFrom = this.time + delay;
   }
 
   /** Something landed on the floor at `x`, as hard as `strength` from 0 to 1. */
@@ -60,10 +91,21 @@ export class Cat {
 
   step(seconds: number) {
     this.time += seconds;
-    const isAwake = this.time < this.awakeUntil;
+    const awake = this.time - this.wokenAt;
+    // Once it's woken, it looks one way and then the other.
+    if (awake > 1.5 && awake < WIDE_AWAKE) this.heardAt = Math.sin((awake - 1.5) * 1.1);
+    const isAwake = this.isStaring || this.time < this.awakeUntil;
+    if (isAwake) this.settledAt = null;
+    else if (this.wasAwake) this.settledAt = this.time;
+    this.wasAwake = isAwake;
+    const settled = this.settledAt === null ? 0 : this.time - this.settledAt;
+    const isPurring = settled > PURRS_FROM && settled < PURRS_UNTIL;
+    // A purr swells and fades gently, and stops short if something wakes it.
+    this.purr += ((isPurring ? 1 : 0) - this.purr) * (1 - Math.exp(-seconds * (isAwake ? 14 : 2.2)));
+    if (!isPurring && this.purr < 0.01) this.purr = 0;
     // It looks up quickly, and nods off slowly.
     this.head += ((isAwake ? 1 : 0) - this.head) * (1 - Math.exp(-seconds * (isAwake ? 9 : 1.1)));
-    this.look += ((isAwake ? this.heardAt : 0) - this.look) * (1 - Math.exp(-seconds * 6));
+    this.look += ((isAwake && !this.isStaring ? this.heardAt : 0) - this.look) * (1 - Math.exp(-seconds * 6));
     this.fright *= Math.exp(-seconds * 1.4);
     const since = this.time - this.startledAt;
     this.height = Math.max(since * JUMP - (FALL * since ** 2) / 2, 0) || 0;
