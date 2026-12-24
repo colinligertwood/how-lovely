@@ -58,6 +58,11 @@ export class Reward {
     return clamp(this.since / 2) * clamp((LASTS + FADE - this.since) / FADE);
   }
 
+  /** Whether it's there, and not yet fading away. */
+  get isShown(): boolean {
+    return this.since < LASTS;
+  }
+
   show() {
     this.since = 0;
   }

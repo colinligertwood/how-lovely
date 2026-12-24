@@ -1,6 +1,6 @@
 import type { Sprite } from "pixi.js";
 import type { Screen } from "./interior";
-import { BEAM, CANDLES, FLOOR_BACK, HEARTH, MANTEL, RADIO, windowPlace } from "./layout";
+import { BEAM, CANDLES, CARD, CARDS, CARD_STRING, type Card, FLOOR_BACK, HEARTH, MANTEL, RADIO, windowPlace } from "./layout";
 import { around, clamp, css, mix, paint, type Pen } from "./paint";
 import { between, seeded } from "./random";
 import { drawBead, drawBoard, drawForm, drawKnit, drawLine, drawOval, drawTurned, inside, shadowed } from "./strokes";
@@ -166,30 +166,27 @@ function drawChains(pen: Pen, { left, right, top }: Screen, sharpness: number) {
 
 // The left wall
 
-/** Christmas cards, pegged on a string beside the chimney. */
+/** Christmas cards, pegged on strings beside the chimney. */
 function drawCards(pen: Pen, { left }: Screen, sharpness: number) {
   const random = seeded(191);
-  const [from, span, hung] = [HEARTH.x - HEARTH.width / 2 - 0.08, 1.16, 5.5];
-  const cards = 3;
-  for (let swag = 0; from - swag * span > left - 0.2 && swag < 2; swag++) {
-    const start = from - swag * span;
-    drawLine(pen, `M${start} ${hung} Q${start - span / 2} ${hung - 0.26} ${start - span} ${hung}`, 0x6a4a28, 0.012);
-    drawBead(pen, start, hung, 0.022, BRASS);
-    drawBead(pen, start - span, hung, 0.022, BRASS);
-    for (let i = 0; i < cards; i++) {
-      const t = (i + 0.5) / cards;
-      pen.save();
-      pen.translate(start - span * t, hung - 0.52 * t * (1 - t));
-      pen.rotate(between(random, -0.09, 0.09));
-      drawCard(pen, sharpness, (swag * cards + i) % 6, random);
-      pen.restore();
-    }
+  const { right, span, y, sag } = CARD_STRING;
+  for (let start = right; start > left && start > right - span * 1.5; start -= span) {
+    drawLine(pen, `M${start} ${y} Q${start - span / 2} ${y - sag} ${start - span} ${y}`, 0x6a4a28, 0.012);
+    drawBead(pen, start, y, 0.022, BRASS);
+    drawBead(pen, start - span, y, 0.022, BRASS);
+  }
+  for (const { card, x, y: peg } of CARDS) {
+    pen.save();
+    pen.translate(x, peg);
+    pen.rotate(between(random, -0.06, 0.06));
+    drawCard(pen, sharpness, card, random);
+    pen.restore();
   }
 }
 
-function drawCard(pen: Pen, sharpness: number, which: number, random: () => number) {
-  const [half, high] = [0.142, 0.36];
-  const paper = [0x23466a, 0xf6ecd2, RED, 0xf0dfb8, GREEN, 0x2c3f6e][which]!;
+function drawCard(pen: Pen, sharpness: number, card: Card, random: () => number) {
+  const { half, high } = CARD;
+  const paper = { santa: 0xf0dfb8, cat: 0x35645f, tree: GREEN, snowman: 0x2c3f6e, candles: 0xf6ecd2, bell: RED }[card];
   shadowed(pen, sharpness, 0.06, 0.02, -0.03, () => {
     pen.fillStyle = css(CREAM);
     pen.fillRect(-half, -high, half * 2, high);
@@ -201,17 +198,25 @@ function drawCard(pen: Pen, sharpness: number, which: number, random: () => numb
   pen.fillStyle = css(paper);
   pen.fillRect(-half, -high, half * 2, high);
   pen.translate(0, -high / 2);
-  if (which === 0) {
-    // A church in the snow.
-    drawOval(pen, 0xeaf1f6, 0, -0.19, 0.24, 0.12);
-    pen.fillStyle = css(0xe8d2a4);
-    pen.fillRect(-0.05, -0.1, 0.11, 0.09);
-    pen.fill(new Path2D("M-.09 -.1 L-.09 .03 L-.04 .03 L-.04 -.1 Z"));
-    pen.fillStyle = css(0xb23a34);
-    pen.fill(new Path2D("M-.1 .03 L-.065 .125 L-.03 .03 Z M-.045 -.012 L.0 .032 L.07 -.012 Z"));
-    for (const x of [-0.065, 0.0, 0.035]) drawOval(pen, 0xffd466, x, -0.045, 0.009, 0.018);
-    for (let i = 0; i < 26; i++) drawOval(pen, 0xffffff, between(random, -0.13, 0.13), between(random, -0.1, 0.17), 0.004);
-  } else if (which === 1) {
+  if (card === "cat") {
+    // A ginger cat with a red bow.
+    for (const side of [-1, 1]) {
+      pen.fillStyle = css(0xd98a3d);
+      pen.fill(new Path2D(`M${side * 0.075} .04 L${side * 0.07} .125 L${side * 0.02} .075 Z`));
+      pen.fillStyle = css(0xe8a08a);
+      pen.fill(new Path2D(`M${side * 0.066} .055 L${side * 0.063} .102 L${side * 0.036} .076 Z`));
+    }
+    drawOval(pen, 0xd98a3d, 0, 0.02, 0.084, 0.07);
+    drawLine(pen, "M-.02 .085 L-.015 .06 M0 .088 L0 .062 M.02 .085 L.015 .06", 0x9c5520, 0.008);
+    for (const side of [-1, 1]) {
+      drawOval(pen, 0xffe9c8, side * 0.02, -0.014, 0.026, 0.02);
+      drawOval(pen, 0xf0e88a, side * 0.034, 0.03, 0.016, 0.017);
+      drawOval(pen, 0x1c1a22, side * 0.034, 0.03, 0.006, 0.014);
+      for (const y of [-0.004, -0.018]) drawLine(pen, `M${side * 0.04} ${y} L${side * 0.105} ${y * 1.6 + 0.004}`, 0xfff8ea, 0.003);
+    }
+    drawOval(pen, 0xc2606a, 0, 0.004, 0.009, 0.006);
+    drawBow(pen, 0, -0.085, 0.085, RED);
+  } else if (card === "candles") {
     // Three candles and holly.
     for (const [x, y] of [[-0.05, 0.03], [0, 0.07], [0.05, 0.02]] as const) {
       pen.fillStyle = css(RED);
@@ -221,14 +226,14 @@ function drawCard(pen: Pen, sharpness: number, which: number, random: () => numb
     }
     for (const turn of [0.1, 0.9, 2.2, 3.05]) drawHolly(pen, 0, -0.1, 0.12, turn, GREEN);
     for (const x of [-0.02, 0.008, 0.028]) drawBerry(pen, x, -0.1, 0.014);
-  } else if (which === 2) {
+  } else if (card === "bell") {
     // A bell with a bow.
     pen.fillStyle = css(0xe4b654);
     pen.fill(new Path2D("M-.085 -.08 C-.05 -.05 -.06 .07 0 .07 C.06 .07 .05 -.05 .085 -.08 Z"));
     drawLine(pen, "M-.02 .05 C-.045 .02 -.035 -.03 -.05 -.06", 0xfff3c0, 0.01, 0.8);
     drawOval(pen, 0x9a6a20, 0, -0.095, 0.02);
     drawBow(pen, 0, 0.085, 0.07, GREEN);
-  } else if (which === 3) {
+  } else if (card === "santa") {
     // Father Christmas.
     drawOval(pen, 0xf0b894, 0, 0.01, 0.052);
     drawOval(pen, 0xffffff, 0, -0.045, 0.068, 0.062);
@@ -240,7 +245,7 @@ function drawCard(pen: Pen, sharpness: number, which: number, random: () => numb
     for (const x of [-0.032, 0.032]) drawOval(pen, 0xe07a68, x, 0, 0.013);
     drawOval(pen, 0xd9705c, 0, 0.004, 0.011);
     drawLine(pen, "M-.026 -.018 Q0 -.006 .026 -.018", 0xffffff, 0.018);
-  } else if (which === 4) {
+  } else if (card === "tree") {
     // A little tree with a star.
     pen.fillStyle = css(0x9fcf8a);
     pen.fill(new Path2D("M0 .11 L-.05 .035 L-.025 .035 L-.075 -.04 L-.04 -.04 L-.095 -.11 L.095 -.11 L.04 -.04 L.075 -.04 L.025 .035 L.05 .035 Z"));

@@ -77,6 +77,29 @@ export const STOCKINGS = [
 /** The floor lamp's dimmer, on the wall beside it. */
 export const DIMMER = { x: -5.8, y: 3.2 };
 
+/** The strings of Christmas cards beside the chimney: the right end of the first, how long each is, and how high. */
+export const CARD_STRING = { right: HEARTH.x - HEARTH.width / 2 - 0.08, span: 0.98, y: 5.5, sag: 0.26 };
+const CARDS_ON_A_STRING = 3;
+/** Half a card's width, and its height. */
+export const CARD = { half: 0.142, high: 0.36 };
+
+/** What's on each card, from the right. The smallest room has space for the first three. */
+export type Card = "santa" | "cat" | "tree" | "snowman" | "candles" | "bell";
+const PICTURES: Card[] = ["santa", "cat", "tree", "snowman", "candles", "bell"];
+
+/** The cards, and where each is pegged. */
+export const CARDS = PICTURES.map((card, i) => {
+  const { right, span, y, sag } = CARD_STRING;
+  const along = ((i % CARDS_ON_A_STRING) + 0.5) / CARDS_ON_A_STRING;
+  return { card, x: right - span * (Math.floor(i / CARDS_ON_A_STRING) + along), y: y - 2 * sag * along * (1 - along) };
+});
+
+/** The card at a point, or null. */
+export function cardAt(point: { x: number; y: number }): Card | null {
+  const isAt = ({ x, y }: { x: number; y: number }) => Math.abs(point.x - x) < CARD.half + 0.02 && point.y < y + 0.08 && point.y > y - CARD.high - 0.08;
+  return CARDS.find(isAt)?.card ?? null;
+}
+
 /** The clock over the mantel, for a room of a height: its middle, the size of its face, and of the wreath around it. */
 export function clockPlace(height: number): { x: number; y: number; face: number; wreath: number } {
   const wreath = 0.62;
@@ -103,7 +126,13 @@ export const RUG = { x: -4.45, y: 0.55, half: 1.85 };
 export const KNITTING = { x: -6.2, y: 0.12 };
 export const FOOTSTOOL = { x: -4.72, y: 0.28, width: 0.84 };
 export const SLIPPERS = { x: -5.42, y: 0.16 };
-export const SCUTTLE = { x: -3.16, y: 1.47 };
+/** The basket of firewood, on the hearth. */
+export const BASKET = { x: -3.16, y: 1.47, half: 0.24, height: 0.62 };
+
+/** Whether a point is in the opening of the fireplace, or within a margin of it. */
+export function isInFire({ x, y }: { x: number; y: number }, margin = 0): boolean {
+  return Math.abs(x - FIRE.x) < FIRE.width / 2 + margin && y > FIRE.bottom - margin && y < FIRE.bottom + FIRE.height + margin;
+}
 
 const FRAME = 0.2;
 

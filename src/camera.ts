@@ -124,6 +124,12 @@ export class Camera {
     return { x: this.x + x / this.scale, y: this.y + this.frame.up / this.zoom - y / this.scale };
   }
 
+  /** Slides to the end of the room with the tree and the window. */
+  showTree() {
+    this.goal = this.ends.right;
+    this.speed = { x: 0, y: 0 };
+  }
+
   /** Starts to slide the room with a pointer. */
   grab(id: number, at: Point) {
     if (this.drag) return;

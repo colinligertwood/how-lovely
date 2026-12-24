@@ -57,3 +57,34 @@ test("an ornament that's held doesn't fall", () => {
   run(sim, 10);
   expect(sim.isHeld(piece)).toBe(true);
 });
+
+test.each([1, 2, 3])("the tree can decorate itself, and is celebrated every time (seed %i)", (seed) => {
+  const sim = dressed(seed);
+  sim.undress();
+  run(sim, 12);
+  sim.decorate();
+  const events = run(sim, 11);
+  expect(sim.isFull).toBe(true);
+  expect(events.filter((type) => type === "full")).toHaveLength(1);
+  expect(events.filter((type) => type === "drop" || type === "slide" || type === "hop")).toEqual([]);
+  // Then it lets one ornament go, and can put it back.
+  run(sim, 12);
+  expect(sim.isFull).toBe(false);
+  sim.decorate();
+  expect(run(sim, 6)).toContain("full");
+  expect(sim.isFull).toBe(true);
+});
+
+test("the tree waits for an ornament that's held before it's finished", () => {
+  const sim = dressed(6);
+  sim.undress();
+  run(sim, 12);
+  const piece = sim.pieces[0]!;
+  sim.grab(1, piece.bodies[0]!.getPosition(), 0.2);
+  sim.move(1, { x: -5, y: 1 });
+  sim.decorate();
+  run(sim, 10);
+  expect(sim.hungCount).toBe(sim.pieces.length - 2);
+  sim.release(1);
+  expect(run(sim, 6)).toContain("full");
+});

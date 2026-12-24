@@ -6,7 +6,7 @@ import type { Cat } from "./cat";
 import { CatPicture } from "./cat-picture";
 import { daylight, inTheSky, type Rgb } from "./daylight";
 import { paintCandleFlame } from "./details";
-import { Fire } from "./fire";
+import { Fire, paintLog } from "./fire";
 import { DIAL, KNOB, onDial, paintDial, paintFurniture, paintKnob, paintLampLight, paintNeedle } from "./furniture";
 import {
   paintCover,
@@ -18,6 +18,7 @@ import {
   paintWeave,
   type Screen,
 } from "./interior";
+import { MOST_OUT, type Hearth } from "./hearth";
 import { SWEEP } from "./knob";
 import { BELOW_FLOOR, CANDLES, CAT, DIMMER, FIRE, FLOOR_LAMP, RADIO, RUG, clockPlace, fitRoom, windowPlace } from "./layout";
 import { Glows, Lighting, type Glow } from "./lighting";
@@ -30,7 +31,10 @@ import { type Radio, STATIONS } from "./radio";
 import { REWARD_WIDTH, Reward } from "./reward";
 import type { Room } from "./room";
 import type { Limb, Piece, Sim } from "./sim";
+import { Sleigh } from "./sleigh";
+import { SleighPicture } from "./sleigh-picture";
 import { backBoughs, hang, paintBough, paintFront, paintTrunk } from "./tree";
+import { Wind } from "./wind";
 import { paintPresent } from "./wrapping";
 
 const WIRE = 0x16301f;
@@ -67,6 +71,7 @@ export class View {
     stars: new Container(),
     sun: new Container(),
     moon: new Container(),
+    sleigh: new Container(),
     hills: new Container(),
     cottage: new Container(),
     snow: new Container(),
@@ -111,7 +116,14 @@ export class View {
   private boxes: { present: Present; shape: Container }[] = [];
   private lamps: { string: Lights["strings"][number]; bulb: Bulb; shape: Container; lit: Sprite; out: Sprite }[] = [];
   private fire!: Fire;
+  readonly wind = new Wind();
   private snowfall!: Snowfall;
+  readonly sleigh = new Sleigh();
+  private sleighPicture!: SleighPicture;
+  /** The middle of the sleigh and its reindeer, and how far inside the window that is, from 0 to 1. */
+  private sleighAt: { x: number; y: number; inside: number } | null = null;
+  /** The logs that are out of the basket. */
+  private sticks: Container[] = [];
   /** Holds the banner and the reward, over everything else. */
   private readonly notice = new Container();
   readonly banner: Banner;
@@ -121,8 +133,6 @@ export class View {
   private catPicture!: CatPicture;
   private scale = 1;
   private time = 0;
-  /** How brightly the fire burns, from 0 to 1. */
-  private burning = 0.5;
   private resizedAt = -Infinity;
   private repaint: ReturnType<typeof setTimeout> | undefined;
 
@@ -133,6 +143,7 @@ export class View {
     private readonly room: Room,
     private readonly radio: Radio,
     private readonly cat: Cat,
+    private readonly hearth: Hearth,
     private readonly camera: Camera,
     /** What the banner says. */
     invitation: string,
@@ -195,10 +206,10 @@ export class View {
     const size = Math.min((this.camera.frame.across * 0.97) / REWARD_WIDTH, 1.3);
     this.reward.draw(seconds, 0, low + REWARD_UP * size, size);
     const t = this.time;
-    const target = 0.5 + 0.22 * Math.sin(t * 2.1) + 0.16 * Math.sin(t * 5.3 + 1) + 0.12 * Math.sin(t * 9.7 + 2);
-    this.burning += (target - this.burning) * Math.min(seconds * 7, 1);
-    this.fire.draw(t, this.burning);
-    this.snowfall.draw(t);
+    this.fire.draw(t, this.hearth);
+    this.moveSticks();
+    this.wind.step(seconds);
+    this.snowfall.draw(seconds, this.wind);
     this.layers.candles.children.forEach((flame, i) => {
       flame.scale.set(1 + 0.05 * Math.sin(t * 9 + i * 2), 1 + 0.09 * Math.sin(t * 7.3 + i) + 0.05 * Math.sin(t * 17 + i * 3));
       flame.skew.x = 0.09 * Math.sin(t * 3.1 + i * 1.7);
@@ -208,6 +219,8 @@ export class View {
     this.movePieces();
     this.moveLights();
     this.tellTime();
+    this.sleigh.step(seconds, daylight(this.room.hours).dark);
+    this.sleighAt = this.sleighPicture.draw(this.sleigh, this.layers.moon.position, t);
     this.light();
     this.marker.clear();
     for (const { point } of this.sim.spots()) {
@@ -227,6 +240,8 @@ export class View {
     layers.stars.addChild(paintStars(top, sharpness));
     layers.sun.addChild(paintSun(sharpness));
     layers.moon.addChild(paintMoon(sharpness));
+    this.sleighPicture = new SleighPicture(top, sharpness);
+    layers.sleigh.addChild(this.sleighPicture.shape);
     layers.hills.addChild(paintHills(top, sharpness));
     layers.cottage.addChild(paintCottageLight(top, sharpness));
     this.snowfall = new Snowfall(top, sharpness);
@@ -260,6 +275,15 @@ export class View {
     for (const hand of [layers.hourHand, layers.minuteHand]) hand.position.set(x, y);
     this.fire = new Fire(sharpness);
     layers.fire.addChild(this.fire.shape);
+    const log = paintLog(sharpness);
+    this.sticks = Array.from({ length: MOST_OUT }, () => {
+      const stick = layers.held.addChild(new Container());
+      const sprite = stick.addChild(new Sprite(log.texture));
+      sprite.anchor.set(0.5);
+      sprite.scale.copyFrom(log.scale);
+      return stick;
+    });
+    log.destroy();
     this.vignette.addChild(paintVignette(this.camera.frame.across, this.camera.frame.up));
 
     this.banner.shape.addChild(this.banner.paint(sharpness));
@@ -350,17 +374,34 @@ export class View {
     });
   }
 
+  /** Moves the logs that are out of the basket. One that's nearly in the fire goes behind its front flames. */
+  private moveSticks() {
+    const { sticks } = this.hearth;
+    this.sticks.forEach((shape, i) => {
+      const stick = sticks[i];
+      shape.visible = stick !== undefined;
+      if (!stick) return;
+      const layer = stick.isGoingIn ? this.fire.inside : this.layers.held;
+      if (shape.parent !== layer) layer.addChild(shape);
+      shape.position.set(stick.x, stick.y);
+      shape.rotation = stick.angle;
+    });
+  }
+
   private movePieces() {
     const { ornaments, held, presents } = this.layers;
     for (const { piece, body, shape, light, shadow } of this.pieces) {
       follow(shape, body);
-      shape.scale.x = piece.turn === 0 ? 1 : Math.cos(piece.turn);
+      // What's in the fire is further back, and comes out towards the room.
+      const depth = this.sim.depth(piece, body);
+      const size = 1 - 0.55 * depth;
+      shape.scale.set(size * (piece.turn === 0 ? 1 : Math.cos(piece.turn)), size);
       if (light) counterTurn(light, -shape.rotation);
       const isHeld = this.sim.isHeld(piece);
-      const layer = isHeld ? held : ornaments;
+      const layer = isHeld ? held : depth > 0.5 ? this.fire.inside : ornaments;
       if (shape.parent !== layer) layer.addChild(shape);
       shadow.position.set(shape.x + piece.plan.radius * 0.3, shape.y - piece.plan.radius * 0.4);
-      shadow.alpha = isHeld ? 0 : 0.75;
+      shadow.alpha = isHeld ? 0 : 0.75 * (1 - depth);
     }
     for (const { present, shape } of this.boxes) {
       follow(shape, present.body);
@@ -427,6 +468,7 @@ export class View {
     layers.stars.alpha = now.dark ** 3;
 
     const { dark } = now;
+    const { burning, heat, flare, duck } = this.hearth;
     layers.cottage.alpha = dark;
     const night = dark * (1 - 0.2 * lamp);
     const { top } = this.screen;
@@ -434,10 +476,12 @@ export class View {
     const shade = FLOOR_LAMP;
     const cottage = cottagePlace(top);
     const lit: Glow[] = [
-      { ...hearth, reach: 6.6, color: FIRELIGHT, strength: (0.52 + 0.3 * this.burning) * (0.25 + 0.75 * dark ** 2) },
+      { ...hearth, reach: 6.6 + 2.4 * heat, color: FIRELIGHT, strength: (0.52 + 0.3 * burning + 0.2 * heat + 0.2 * flare) * (1 - 0.45 * duck) * (0.25 + 0.75 * dark ** 2) },
+      // A hot fire lights the whole room.
+      { x: FIRE.x + 1.6, y: 2.6, reach: 11, color: FIRELIGHT, strength: (0.5 * heat + 0.12 * flare) * (0.92 + 0.16 * burning) * (0.1 + 0.9 * dark ** 2) },
       { ...hearth, reach: 1.5, color: 0xff7a48, strength: 0.25 + 0.4 * dark ** 2 },
       // The fire on the rug.
-      { x: RUG.x, y: RUG.y + 0.2, reach: 2.4, color: FIRELIGHT, strength: (0.14 + 0.12 * this.burning) * dark },
+      { x: RUG.x, y: RUG.y + 0.2, reach: 2.4, color: FIRELIGHT, strength: (0.14 + 0.12 * burning + 0.16 * heat) * dark },
       // The lamp, through its shade, up the wall, and down on the armchair.
       { ...shade, reach: 4.4, color: LAMPLIGHT, strength: 0.34 * lamp },
       { ...shade, reach: 0.7, color: 0xffffff, strength: 0.9 * lamp },
@@ -449,7 +493,7 @@ export class View {
       { x: cottage.x, y: cottage.y + 0.13, reach: 0.34, color: 0xffd9a0, strength: 0.8 * dark },
     ];
     const halos: Glow[] = [
-      { ...hearth, reach: 3.2, color: FIRELIGHT, strength: (0.06 + 0.1 * this.burning) * (0.4 + 0.6 * night) },
+      { ...hearth, reach: 3.2, color: FIRELIGHT, strength: (0.06 + 0.1 * burning + 0.08 * heat + 0.12 * flare) * (1 - 0.6 * duck) * (0.4 + 0.6 * night) },
       { ...shade, reach: 1.3, color: LAMPLIGHT, strength: 0.26 * lamp },
     ];
     CANDLES.forEach(({ x, y }, i) => {
@@ -461,6 +505,11 @@ export class View {
       const place = { x: RADIO.x + DIAL.x, y: RADIO.y + DIAL.y };
       lit.push({ ...place, reach: 0.2, color: 0xffffff, strength: dark }, { ...place, reach: 0.9, color: 0xffb04a, strength: 0.35 * dark });
       halos.push({ ...place, reach: 0.35, color: 0xffb04a, strength: 0.1 + 0.25 * night });
+    }
+    // The sky is a little brighter behind the sleigh.
+    if (this.sleighAt) {
+      const { inside, ...place } = this.sleighAt;
+      lit.push({ ...place, reach: 1.3, color: 0xb8c4f0, strength: 0.5 * inside * dark });
     }
     const isSun = layers.sun.visible;
     const { x, y } = layers.sun.position;

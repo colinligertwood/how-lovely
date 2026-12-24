@@ -80,6 +80,23 @@ describe("mischief", { timeout: 20_000 }, () => {
     expect(run(sim, 8)).not.toContain("full");
   });
 
+  test.each(SEEDS)("carries on when a full tree is rearranged (seed %i)", (seed) => {
+    const sim = started(seed);
+    hangAll(sim);
+    run(sim, 17);
+    const fallen = sim.pieces.find((piece) => !sim.isHung(piece))!;
+    if (fallen.plan.kind === "star") sim.top(fallen);
+    else sim.hang(fallen, sim.limbs[0]!, 0.3);
+    expect(sim.isFull).toBe(true);
+    const events: string[] = [];
+    // This is sooner than a finished tree lets an ornament go by itself.
+    for (let i = 0; i < 6; i++) {
+      sim.hang(sim.pieces[i]!, sim.limbs[i * 2]!, 0.5);
+      events.push(...run(sim, 2));
+    }
+    expect(events.some((type) => MISCHIEF.includes(type))).toBe(true);
+  });
+
   test.each([LEAST_HEIGHT, 11])("keeps every ornament on screen (height %d)", (height) => {
     const sim = started(5, height);
     for (let round = 0; round < 60; round++) {
