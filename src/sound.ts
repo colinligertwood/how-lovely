@@ -1,3 +1,4 @@
+import { crackling } from "./crackle";
 import type { Turn } from "./knob";
 import type { Inside, Kind } from "./layout";
 import loop from "./music.json";
@@ -7,6 +8,7 @@ import type { SimEvent } from "./sim";
 /** With the radio at its usual volume. */
 const MUSIC_VOLUME = 0.5;
 const EFFECTS_VOLUME = 0.45;
+const FIRE_VOLUME = 0.12;
 /** In hertz. Nobody hears a sound that's higher. */
 const HIGHEST_PITCH = 18000;
 
@@ -14,8 +16,8 @@ const HIGHEST_PITCH = 18000;
 const LASTS: Partial<Record<Inside, number>> = { moo: 1.3, quack: 0.35, boing: 0.45, slosh: 0.3, squeak: 0.2 };
 
 /**
- * The music, which plays all the time, and a sound for each thing that happens, made from
- * oscillators. Browsers keep both silent until the first touch or click.
+ * The music and the fire, which play all the time, and a sound for each thing that happens, made
+ * from oscillators. Browsers keep them all silent until the first touch or click.
  */
 export class Sounds {
   private readonly context = new AudioContext();
@@ -31,6 +33,7 @@ export class Sounds {
     this.music.gain.value = 0;
     this.music.connect(this.context.destination);
     void this.startMusic();
+    this.startFire();
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) void this.context.suspend();
       else void this.context.resume();
@@ -74,6 +77,20 @@ export class Sounds {
     music.loopEnd = loop.start + loop.seconds;
     music.connect(this.music);
     music.start(0, loop.start);
+  }
+
+  /** Loops the fire's crackling, which the radio's knob doesn't change. */
+  private startFire() {
+    const { context } = this;
+    const samples = crackling(context.sampleRate);
+    const fire = context.createBufferSource();
+    fire.buffer = context.createBuffer(1, samples.length, context.sampleRate);
+    fire.buffer.copyToChannel(samples, 0);
+    fire.loop = true;
+    const volume = context.createGain();
+    volume.gain.value = FIRE_VOLUME;
+    fire.connect(volume).connect(context.destination);
+    fire.start();
   }
 
   /** The floor lamp's dimmer. */
