@@ -26,7 +26,7 @@ import { BULB_DROP, paintBulb, paintOrnament } from "./ornaments";
 import { Snowfall, cottagePlace, paintCottageLight, paintHighSky, paintHills, paintMoon, paintSky, paintStars, paintSun } from "./outside";
 import { softCircle } from "./paint";
 import type { Present } from "./presents";
-import type { Radio } from "./radio";
+import { type Radio, STATIONS } from "./radio";
 import { REWARD_WIDTH, Reward } from "./reward";
 import type { Room } from "./room";
 import type { Limb, Piece, Sim } from "./sim";
@@ -76,6 +76,7 @@ export class View {
     cat: new Container(),
     dial: new Container(),
     needle: new Container(),
+    tuner: new Container(),
     knob: new Container(),
     lampLight: new Container(),
     dimmer: new Container(),
@@ -243,6 +244,8 @@ export class View {
     layers.dial.addChild(paintDial(sharpness));
     layers.dial.position.set(RADIO.x + DIAL.x, RADIO.y + DIAL.y);
     layers.needle.addChild(paintNeedle(sharpness));
+    layers.tuner.addChild(paintKnob(sharpness));
+    layers.tuner.position.set(RADIO.x - KNOB.x, RADIO.y + KNOB.y);
     layers.knob.addChild(paintKnob(sharpness));
     layers.knob.position.set(RADIO.x + KNOB.x, RADIO.y + KNOB.y);
     layers.lampLight.addChild(paintLampLight(sharpness));
@@ -390,7 +393,7 @@ export class View {
   /** Turns the clock's hands, and moves the sun or the moon across the window. */
   private tellTime() {
     const { hours, lamp } = this.room;
-    const { sun, moon, sunMark, moonMark, hourHand, minuteHand, dimmer, lampLight, dial, needle, knob } = this.layers;
+    const { sun, moon, sunMark, moonMark, hourHand, minuteHand, dimmer, lampLight, dial, needle, tuner, knob } = this.layers;
     hourHand.rotation = (-hours * Math.PI) / 6;
     minuteHand.rotation = -hours * Math.PI * 2;
     const { body, across } = inTheSky(hours);
@@ -404,6 +407,7 @@ export class View {
     lampLight.alpha = lamp;
     dial.alpha = this.radio.volume > 0 ? 1 : 0;
     needle.position.set(RADIO.x + DIAL.x + onDial(this.radio.needle), RADIO.y + DIAL.y);
+    tuner.rotation = (0.5 - this.radio.needle / (STATIONS.length - 1)) * SWEEP;
     knob.rotation = (0.5 - this.radio.volume) * SWEEP;
   }
 

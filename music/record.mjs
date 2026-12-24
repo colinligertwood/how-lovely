@@ -7,7 +7,8 @@
  * In the game, the music repeats exactly after a whole number of samples, and whatever is still
  * sounding at the end carries on over the beginning. The file holds one repeat and a little more
  * on either side, so a player can loop between any two moments that are one repeat apart.
- * src/music.json says which to use.
+ * src/music.json says which to use. The song's opening goes in a small file of its own, which
+ * plays while the whole song loads.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -22,6 +23,8 @@ const { score } = await import(`./${song}.mjs`);
 
 const RATE = 44100;
 const MARGIN_SECONDS = 0.5;
+/** How much of a song its opening has. */
+const OPENING_SECONDS = 20;
 /** The average level of the recording, where 1 is the loudest a file can hold. */
 const LOUDNESS = 0.06;
 const SOUNDS = "/Library/Application Support/GarageBand/Instrument Library/Sampler/Sampler Files";
@@ -300,16 +303,29 @@ const [left, right] = sides.map((side) =>
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const folder = mkdtempSync(join(tmpdir(), "how-lovely-"));
-const uncompressed = join(folder, "music.wav");
-writeFileSync(uncompressed, wav({ left, right }));
-const recording = join(root, preview ? `preview/${song}.m4a` : `public/music/${song}.m4a`);
-mkdirSync(dirname(recording), { recursive: true });
-execFileSync("afconvert", ["-f", "m4af", "-d", "aac", "-b", "160000", uncompressed, recording]);
+/** Writes a compressed recording, and returns where it is. */
+function write(name, sound) {
+  const uncompressed = join(folder, "music.wav");
+  writeFileSync(uncompressed, wav(sound));
+  const recording = join(root, name);
+  mkdirSync(dirname(recording), { recursive: true });
+  execFileSync("afconvert", ["-f", "m4af", "-d", "aac", "-b", "160000", uncompressed, recording]);
+  return recording;
+}
+
+/** The start of a recording, which fades away in its last second. */
+function openingOf(side) {
+  const length = margin + (OPENING_SECONDS + 1) * RATE;
+  return side.slice(0, length).map((value, i) => value * Math.min((length - i) / RATE, 1));
+}
+
+const recording = write(preview ? `preview/${song}.m4a` : `public/music/${song}.m4a`, { left, right });
+if (!preview) write(`public/music/${song}-opening.m4a`, { left: openingOf(left), right: openingOf(right) });
 rmSync(folder, { recursive: true });
 
 const loops = join(root, "src/music.json");
 if (!preview) {
-  const songs = { ...JSON.parse(readFileSync(loops, "utf8")), [song]: { start: MARGIN_SECONDS, seconds: LENGTH / RATE } };
+  const songs = { ...JSON.parse(readFileSync(loops, "utf8")), [song]: { start: MARGIN_SECONDS, seconds: LENGTH / RATE, opening: OPENING_SECONDS } };
   writeFileSync(loops, `${JSON.stringify(songs, null, 2)}\n`);
 }
 console.log(`Recorded ${recording}, ${(LENGTH / RATE).toFixed(1)} seconds. The loudest moment is ${(peak * volume).toFixed(2)} of full scale.`);

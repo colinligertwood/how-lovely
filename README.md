@@ -88,7 +88,7 @@ Each of these moves one ornament at most, and nothing happens unless something h
 
 There are five carols: "O Tannenbaum", "Deck the Halls", "Jingle Bells", "We Wish You a Merry Christmas", and "Silent Night". All are old enough that nobody owns them. They're arranged lightly for trumpets, a trombone, a tuba, and a glockenspiel, and each repeats for ever. The players take turns with the tune, changing where the words do. While the trumpet or the glockenspiel has it, the other can decorate it, mostly where the tune holds a note or breathes. After each time through come two phrases of harmony, where the trombone plays only the tune's most important notes over a slow bass.
 
-Each song is a file in `music/`, such as `music/silent-night.mjs`, that lists its voices and who plays them. `music/arrange.mjs` turns that into notes, and has the parts that the songs share. `node music/record.mjs silent-night` records a song as `public/music/silent-night.m4a`, and writes the times to loop it between in `src/music.json`. Adding `--preview` makes a copy to listen to in `preview/`, and leaves the game's alone. Recording needs a Mac with GarageBand, whose brass sounds it uses. The glockenspiel and the church's echo are made in code. `tests/music.test.ts` checks each arrangement's voice leading and the instruments' ranges.
+Each song is a file in `music/`, such as `music/silent-night.mjs`, that lists its voices and who plays them. `music/arrange.mjs` turns that into notes, and has the parts that the songs share. `node music/record.mjs silent-night` records a song as `public/music/silent-night.m4a`, with its first 20 seconds in `public/music/silent-night-opening.m4a`, and writes the times to loop it between in `src/music.json`. Adding `--preview` makes a copy to listen to in `preview/`, and leaves the game's alone. Recording needs a Mac with GarageBand, whose brass sounds it uses. The glockenspiel and the church's echo are made in code. `tests/music.test.ts` checks each arrangement's voice leading and the instruments' ranges.
 
 To add a song, write its file, record it, and add its name to `STATIONS` in `src/radio.ts`.
 
@@ -98,9 +98,9 @@ The clock over the mantel starts at the real time and keeps it. Dragging its han
 
 ### The radio
 
-The music plays from the radio on the mantel, which has a station for each song. Dragging left or right on it tunes it: the needle moves along the dial, and the music fades into static between two stations. When it's let go, the needle settles on the nearer one. Dragging up or down sets how loud it is, and a tap switches it off or on. The browser remembers its station and how loud it was left. The other sounds, and the fire's faint crackle, don't change.
+The music plays from the radio on the mantel, which has a station for each song. Its knobs turn by dragging up or to the right. The left one, or the dial, tunes it: the needle moves from station to station, with static in between, and settles on the nearer one when it's let go. The right one sets how loud it is. A tap anywhere on the radio switches it off or on. The browser remembers its station and how loud it was left. The other sounds, and the fire's faint crackle, don't change.
 
-Only one song is loaded at a time, since a decoded one takes about 90 MB of memory. `Sounds.listen()` loads a station's song as the needle reaches it, with static until it's ready.
+A whole song takes a few seconds to decode, and then about 90 MB of memory, so only one is loaded at a time. Each song also has a short file with its first 20 seconds. `Sounds` in `src/sound.ts` keeps all of these ready, so a station plays as soon as the needle reaches it, and the whole song takes over once it has loaded.
 
 ### The cat
 
